@@ -521,6 +521,11 @@
 
 /* ===== RESPONSIVE: MOBILE ===== */
 @media (max-width: 500px) {
+  /* 16px minimum stops iOS from auto-zooming when the field is focused */
+  .elegant-textarea {
+    font-size: 1rem;
+  }
+
   .item-main {
     padding: 1rem 1rem;
     gap: 1rem;

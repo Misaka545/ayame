@@ -122,7 +122,7 @@ export function FocusRail({
   return (
     <div
       className={cn(
-        "group relative flex h-full w-full flex-col overflow-hidden bg-transparent text-white outline-none select-none overflow-x-hidden",
+        "group relative flex h-full w-full flex-col overflow-hidden bg-transparent text-[color:var(--text-primary)] outline-none select-none overflow-x-hidden",
         className
       )}
       onMouseEnter={() => setIsHovering(true)}
@@ -142,13 +142,16 @@ export function FocusRail({
             transition={{ duration: 0.8, ease: "easeOut" }}
             className="absolute inset-0"
           >
-            <img
-              src={activeItem.imageSrc}
-              alt=""
-              className="h-full w-full object-cover blur-3xl saturate-200"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#191a1c] via-[#191a1c]/60 to-transparent" />
-            <div className="absolute inset-0 bg-gradient-to-b from-[#191a1c] via-[#191a1c]/60 to-transparent" />
+            {activeItem.imageSrc && (
+              <img
+                src={activeItem.imageSrc}
+                alt=""
+                className="h-full w-full object-cover blur-3xl saturate-200"
+              />
+            )}
+            {/* Fade the blurred cover into the page background (follows light/dark theme) */}
+            <div className="absolute inset-0" style={{ background: "linear-gradient(to top, var(--bg-main), color-mix(in srgb, var(--bg-main) 60%, transparent), transparent)" }} />
+            <div className="absolute inset-0" style={{ background: "linear-gradient(to bottom, var(--bg-main), color-mix(in srgb, var(--bg-main) 60%, transparent), transparent)" }} />
           </motion.div>
         </AnimatePresence>
       </div>
@@ -167,13 +170,13 @@ export function FocusRail({
           
           {/* Header Area */}
           <div className="flex justify-between items-center w-full max-w-6xl mx-auto z-30 pointer-events-auto" style={{ padding: '0 1rem' }}>
-            <h2 className="text-xl md:text-2xl font-semibold tracking-wide text-white/90" style={{ fontFamily: 'var(--font-serif)' }}>
+            <h2 className="text-xl md:text-2xl font-semibold tracking-wide text-[color:var(--text-primary)]" style={{ fontFamily: 'var(--font-serif)' }}>
               Next Discoveries
             </h2>
             {onShuffle && (
               <button 
                 onClick={onShuffle} 
-                className="flex items-center justify-center w-10 h-10 rounded-full bg-white/5 hover:bg-white/15 text-white/70 hover:text-white transition backdrop-blur-md border border-white/10"
+                className="flex items-center justify-center w-10 h-10 rounded-full bg-[color:var(--bg-input)] hover:bg-[color:var(--bg-card-hover)] text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)] transition backdrop-blur-md border border-[color:var(--border-light)]"
                 title="Shuffle Recommendations"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -214,7 +217,7 @@ export function FocusRail({
               <motion.div
                 key={absIndex}
                 className={cn(
-                  "absolute overflow-hidden aspect-[3/4] w-[260px] md:w-[300px] rounded-2xl border-t border-white/20 bg-neutral-900 shadow-2xl transition-shadow duration-300",
+                  "absolute overflow-hidden aspect-[3/4] w-[260px] md:w-[300px] rounded-2xl border-t border-white/20 bg-[color:var(--bg-card)] shadow-2xl transition-shadow duration-300",
                   isCenter ? "z-20 shadow-white/10" : "z-10"
                 )}
                 initial={false}
@@ -245,7 +248,7 @@ export function FocusRail({
                     className="block h-full w-full rounded-2xl object-cover pointer-events-none"
                   />
                 ) : (
-                  <div className="h-full w-full rounded-2xl flex items-center justify-center bg-neutral-800 text-5xl text-neutral-500 font-serif">
+                  <div className="h-full w-full rounded-2xl flex items-center justify-center bg-[color:var(--bg-input)] text-5xl text-[color:var(--text-muted)] font-serif">
                     {item.title.charAt(0)}
                   </div>
                 )}
@@ -271,18 +274,18 @@ export function FocusRail({
                 className="space-y-3 flex flex-col items-center"
               >
                 {activeItem.meta && (
-                  <span className="text-xs font-semibold uppercase tracking-widest text-pink-400">
+                  <span className="text-xs font-semibold uppercase tracking-widest text-pink-500">
                     {activeItem.meta}
                   </span>
                 )}
                 <h2 
-                  className="text-3xl font-bold tracking-tight md:text-4xl text-white line-clamp-2 text-center w-full px-4 cursor-pointer hover:text-gray-300 transition-colors"
+                  className="text-3xl font-bold tracking-tight md:text-4xl text-[color:var(--text-primary)] line-clamp-2 text-center w-full px-4 cursor-pointer hover:opacity-75 transition-opacity"
                   onClick={() => onItemClick && onItemClick(activeItem)}
                 >
                   {activeItem.title}
                 </h2>
                 {activeItem.description && (
-                  <p className="max-w-md text-neutral-400 text-sm">
+                  <p className="max-w-md text-[color:var(--text-secondary)] text-sm">
                     {activeItem.description}
                   </p>
                 )}
@@ -293,7 +296,7 @@ export function FocusRail({
           <div className="flex items-center justify-center pb-4 md:pb-0">
             <button
               onClick={() => onAddClick && onAddClick(activeItem)}
-              className="flex items-center justify-center rounded-full bg-white px-8 py-2.5 text-sm font-semibold text-black transition-transform hover:scale-105 active:scale-95"
+              className="flex items-center justify-center rounded-full bg-[color:var(--surface-cream)] px-8 py-2.5 text-sm font-semibold text-[color:var(--bg-main)] transition-transform hover:scale-105 active:scale-95"
             >
               + New Media
             </button>
