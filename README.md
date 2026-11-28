@@ -8,7 +8,7 @@ A personal anime, manga, movie and book tracker built with React. Everything run
 - Install as an app (PWA) from the browser menu → *Install Ayame*
 - Add entries manually or search AniList to fill in title, alias, type, total and cover
 - Track progress, status, rating and notes; entries auto-complete when progress reaches the total
-- Progress history per entry, a daily streak, and a "Continue" row on the dashboard
+- Progress history per entry and a daily streak (shown on the Stats tab)
 - Undo for deletes and progress changes (toast with an Undo button)
 - Stats tab: totals, 26-week activity heatmap, completions per month, status/type/rating/tag breakdowns
 - Tags (AniList genres added automatically) with suggestions from your existing tags

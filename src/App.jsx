@@ -120,14 +120,7 @@ export default function App() {
         )}
 
         {activeTab === 'dashboard' && (
-          <DashboardView
-            items={items}
-            history={history}
-            loading={loading}
-            onAdd={openAddModal}
-            onOpenItem={openItemInLibrary}
-            onUpdate={updateItem}
-          />
+          <DashboardView items={items} loading={loading} onAdd={openAddModal} onOpenItem={openItemInLibrary} />
         )}
 
         {activeTab === 'collection' && (

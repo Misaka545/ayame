@@ -446,23 +446,49 @@ html.scroll-locked {
 /* ===== FILTERS & SEARCH ===== */
 .controls-area {
   position: sticky;
-  top: 0; /* Matches header exactly */
+  top: 60px; /* sits directly under the 60px desktop header */
   z-index: 90;
   background: var(--bg-main);
-  padding: 1rem 0 1rem;
+  padding: 1rem 0 0.75rem;
   margin-bottom: 1rem;
+  transition: padding 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s;
+}
+
+.controls-area.is-folded {
+  padding-top: 0.6rem;
+  box-shadow: 0 1px 0 var(--border-light);
 }
 
 @media (max-width: 768px) {
   .controls-area {
-    top: 0;
+    top: 0; /* no header on phones */
   }
 }
 
 .controls-inner {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+}
+
+/* Search row folds to zero height when scrolled (grid 1fr -> 0fr animates height) */
+.search-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  margin-bottom: 0.75rem;
+  transition: grid-template-rows 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s, margin-bottom 0.3s;
+}
+
+.search-fold-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.controls-area.is-folded .search-fold {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin-bottom: 0;
+  pointer-events: none;
 }
 
 .search-container {
@@ -500,9 +526,13 @@ html.scroll-locked {
 .filter-tabs {
   position: relative;
   display: flex;
+  align-items: center;
   gap: 0.5rem;
   overflow-x: auto;
-  padding-bottom: 0.5rem;
+  /* room for focus rings; right padding + fade hint that the strip scrolls */
+  padding: 2px 2.5rem 2px 2px;
+  mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
   -ms-overflow-style: none;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
@@ -519,7 +549,10 @@ html.scroll-locked {
   align-items: center;
   gap: 0.45rem;
   flex-shrink: 0;
-  padding: 0.6rem 1.25rem;
+  /* Fixed height so chips with and without a count badge line up exactly */
+  box-sizing: border-box;
+  height: 38px;
+  padding: 0 1.25rem;
   background: transparent;
   border: 1px solid var(--border-light);
   border-radius: var(--radius-pill);
@@ -575,19 +608,6 @@ html.scroll-locked {
   color: var(--bg-main);
 }
 
-/* Filter chips row + tag filter button */
-.filter-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  min-width: 0;
-}
-
-.filter-row .filter-tabs {
-  flex: 1;
-  min-width: 0;
-}
-
 .filter-divider {
   flex-shrink: 0;
   align-self: center;
@@ -596,23 +616,9 @@ html.scroll-locked {
   background: var(--border-light);
 }
 
-.tag-filter {
-  position: relative;
-  flex-shrink: 0;
-}
-
-.tag-filter-trigger.active {
-  background: var(--surface-cream);
-  border-color: var(--surface-cream);
-  color: var(--bg-main);
-}
-
 .tag-filter-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 30;
-  width: min(280px, calc(100vw - 2rem));
+  position: fixed; /* portalled; top/left/width set inline */
+  z-index: 1000;
   padding: 0.4rem;
   background: var(--bg-main);
   border: 1px solid var(--border-focus);
@@ -1067,7 +1073,8 @@ html.scroll-locked {
   }
 
   .filter-tab {
-    padding: 0.55rem 1rem;
+    height: 36px;
+    padding: 0 1rem;
     font-size: 0.8rem;
   }
 

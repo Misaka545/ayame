@@ -64,16 +64,6 @@ export function computeStreak(records, now = new Date()) {
   return { count, activeToday };
 }
 
-/** Most recent activity time per item id (ISO string). */
-export function lastActivityByItem(records) {
-  const map = new Map();
-  for (const r of records) {
-    const prev = map.get(r.itemId);
-    if (!prev || r.at > prev) map.set(r.itemId, r.at);
-  }
-  return map;
-}
-
 const rtf = typeof Intl !== 'undefined' && Intl.RelativeTimeFormat
   ? new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
   : null;

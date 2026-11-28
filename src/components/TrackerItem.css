@@ -461,6 +461,10 @@
   gap: 1rem;
 }
 
+.edit-total-input {
+  max-width: 10rem;
+}
+
 .toggle-pill-group {
   display: flex;
   gap: 0.25rem;

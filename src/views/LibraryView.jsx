@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import TrackerItem from '../components/TrackerItem';
 import SortDropdown from '../components/SortDropdown';
@@ -38,6 +38,25 @@ function scrollListToTopIfNeeded() {
 export default function LibraryView({ items, loading, view, onViewChange, isMobile, onUpdate, onDelete, onAdd, tagSuggestions }) {
   const { tags, search, sortBy } = view;
   const [isMobileSearchActive, setIsMobileSearchActive] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
+
+  // Fold the search row away once the list is scrolled, so the sticky bar is
+  // just the filter chips. Kept open while typing or when a search is applied.
+  useEffect(() => {
+    let frame = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => setIsScrolled(window.scrollY > 48));
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, []);
+  const isSearchFolded = isScrolled && !isSearchFocused && !search;
 
   const filterCounts = useMemo(() => countByFilter(items), [items]);
   const allTags = useMemo(() => collectTags(items), [items]);
@@ -105,8 +124,10 @@ export default function LibraryView({ items, loading, view, onViewChange, isMobi
     <>
       <div className="fade-in">
         {/* Controls */}
-        <div className="controls-area">
+        <div className={`controls-area ${isSearchFolded ? 'is-folded' : ''}`}>
           <div className="content-container controls-inner">
+            <div className="search-fold" inert={isSearchFolded}>
+            <div className="search-fold-inner">
             {(!isMobile || isMobileSearchActive || search) ? (
               <div className="search-container" style={{ position: 'relative', display: 'flex', alignItems: 'center', width: '100%', gap: '0.5rem' }}>
                 <div style={{ position: 'relative', flex: 1 }}>
@@ -118,7 +139,9 @@ export default function LibraryView({ items, loading, view, onViewChange, isMobi
                     aria-label="Search collection"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
+                    onFocus={() => setIsSearchFocused(true)}
                     onBlur={() => {
+                      setIsSearchFocused(false);
                       if (!search) setIsMobileSearchActive(false);
                     }}
                     style={{ paddingRight: '2.5rem', width: '100%' }}
@@ -155,9 +178,10 @@ export default function LibraryView({ items, loading, view, onViewChange, isMobi
                 </button>
               </div>
             )}
+            </div>
+            </div>
 
-            <div className="filter-row">
-              <div className="filter-tabs" role="toolbar" aria-label="Filter collection">
+            <div className="filter-tabs" role="toolbar" aria-label="Filter collection">
                 <button
                   className={`filter-tab ${filtersActive ? '' : 'active'}`}
                   aria-pressed={!filtersActive}
@@ -171,8 +195,8 @@ export default function LibraryView({ items, loading, view, onViewChange, isMobi
                 {STATUS_FILTERS.map((f) => renderChip('statuses', f))}
                 <span className="filter-divider" aria-hidden="true" />
                 {TYPE_FILTERS.map((f) => renderChip('types', f))}
-              </div>
-              <TagFilterMenu allTags={allTags} selected={tags} onChange={setTagFilter} />
+                <span className="filter-divider" aria-hidden="true" />
+                <TagFilterMenu allTags={allTags} selected={tags} onChange={setTagFilter} />
             </div>
 
             {(tags.length > 0 || filtersActive) && (

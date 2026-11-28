@@ -7,6 +7,7 @@ import { useItemHistory } from '../hooks/useHistory';
 import { formatRelativeTime } from '../lib/history';
 import { normalizeTags } from '../lib/tags';
 import TagInput from './TagInput';
+import './EntryForm.css'; // shared form chips (status-pills)
 import './TrackerItem.css';
 
 const MEDIA_TYPES = [
@@ -256,37 +257,37 @@ export default function TrackerItem({ item, onUpdate, onDelete, tagSuggestions =
           </div>
         </div>
 
-        <div className="form-row-split split-mini">
-          <div className="form-group">
-            <label className="elegant-label">Type</label>
-            <div className="toggle-pill-group" style={{ flexWrap: 'wrap' }}>
-              {MEDIA_TYPES.map((t) => (
-                <button
-                  key={t.value}
-                  type="button"
-                  className={`toggle-pill ${editType === t.value ? 'active' : ''}`}
-                  onClick={() => setEditType(t.value)}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
+        {/* Same chip style as the New Entry form; full width so 5 types wrap cleanly */}
+        <div className="form-group">
+          <label className="elegant-label">Type</label>
+          <div className="status-pills" role="radiogroup" aria-label="Type">
+            {MEDIA_TYPES.map((t) => (
+              <button
+                key={t.value}
+                type="button"
+                role="radio"
+                aria-checked={editType === t.value}
+                className={`status-pill-btn ${editType === t.value ? 'active' : ''}`}
+                onClick={() => setEditType(t.value)}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
-          <div className="form-group">
-            <label className="elegant-label">Total</label>
-            <div className="custom-number-wrapper">
-              <input
-                className="elegant-input number-input"
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                min="1"
-                placeholder="?"
-                value={editTotal}
-                onChange={(e) => setEditTotal(e.target.value)}
-              />
-            </div>
-          </div>
+        </div>
+
+        <div className="form-group">
+          <label className="elegant-label" htmlFor={`edit-total-${item.id}`}>Total</label>
+          <input
+            id={`edit-total-${item.id}`}
+            className="elegant-input number-input edit-total-input"
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            placeholder="Unknown"
+            value={editTotal}
+            onChange={(e) => setEditTotal(e.target.value)}
+          />
         </div>
 
         <div className="form-group">
