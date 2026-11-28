@@ -4,6 +4,7 @@ import {
   STATUS_ORDER, TYPE_ORDER, summarize, countBy, ratingDistribution,
   completionsByMonth, activityGrid, streakSummary,
 } from '../lib/stats';
+import { collectTags } from '../lib/tags';
 import './StatsView.css';
 
 const DAY_FMT = new Intl.DateTimeFormat('en', { weekday: 'short', month: 'short', day: 'numeric' });
@@ -215,6 +216,10 @@ export default function StatsView({ items, history }) {
   const byStatus = useMemo(() => countBy(items, STATUS_ORDER, 'status'), [items]);
   const byType = useMemo(() => countBy(items, TYPE_ORDER, 'type').filter((r) => r.value > 0), [items]);
   const ratings = useMemo(() => ratingDistribution(items), [items]);
+  const topTags = useMemo(
+    () => collectTags(items).slice(0, 8).map(({ tag, count }) => ({ key: tag, label: tag, value: count })),
+    [items]
+  );
 
   if (items.length === 0) {
     return (
@@ -268,6 +273,13 @@ export default function StatsView({ items, history }) {
           note={summary.averageRating ? `Average ${summary.averageRating.toFixed(1)} ★ · ${summary.ratedCount} rated` : 'No ratings yet'}
         >
           <BarList rows={ratings} total={items.length} tooltip={tooltip} />
+        </Card>
+        <Card title="Top tags" note={topTags.length ? `${collectTags(items).length} tags in use` : null}>
+          {topTags.length > 0 ? (
+            <BarList rows={topTags} total={items.length} tooltip={tooltip} />
+          ) : (
+            <p className="stats-empty-note">No tags yet. Add tags when creating or editing an entry.</p>
+          )}
         </Card>
       </div>
 

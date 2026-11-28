@@ -16,6 +16,7 @@ query ($search: String, $perPage: Int) {
       seasonYear
       startDate { year }
       title { romaji english }
+      genres
       coverImage { large }
       siteUrl
     }
@@ -72,6 +73,8 @@ export function toEntryFields(media) {
     type,
     total: total && total > 0 ? total : null,
     coverUrl: media.coverImage?.large || '',
+    // AniList genres make a good starting set of tags
+    tags: (media.genres || []).slice(0, 5),
     anilistId: media.id,
     anilistUrl: media.siteUrl || `https://anilist.co/${isAnime ? 'anime' : 'manga'}/${media.id}`,
   };

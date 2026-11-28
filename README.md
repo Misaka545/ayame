@@ -10,8 +10,9 @@ A personal anime, manga, movie and book tracker built with React. Everything run
 - Track progress, status, rating and notes; entries auto-complete when progress reaches the total
 - Progress history per entry, a daily streak, and a "Continue" row on the dashboard
 - Undo for deletes and progress changes (toast with an Undo button)
-- Stats tab: totals, 26-week activity heatmap, completions per month, status/type/rating breakdowns
-- Library with search, filters, sorting and smooth (Lenis) scrolling
+- Stats tab: totals, 26-week activity heatmap, completions per month, status/type/rating/tag breakdowns
+- Tags (AniList genres added automatically) with suggestions from your existing tags
+- Library with search, combinable filters (status + type + tags), sorting and smooth (Lenis) scrolling
 - Dashboard carousel with random picks from your collection
 - Export/import the whole library as a JSON backup file
 - Dark and light theme
@@ -70,6 +71,7 @@ src/
     items.js              Entry validation, timestamps, filtering, sorting
     history.js            History merging, streaks, relative times
     stats.js              Derived statistics for the Stats tab
+    tags.js               Tag normalisation and library tag counts
     anilist.js            AniList search client
     smoothScroll.js       Lenis setup and scroll locking
   views/                  Dashboard, Library, Stats and Profile tabs

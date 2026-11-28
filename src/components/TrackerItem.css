@@ -367,6 +367,16 @@
   padding-top: 1rem;
 }
 
+.item-tags {
+  margin-top: 0.35rem;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.item-main.is-modal .item-tags {
+  flex-wrap: wrap;
+}
+
 .activity-list {
   list-style: none;
   margin: 0;

@@ -5,6 +5,8 @@ import { compressAndEncodeImage } from '../utils/imageCompressor';
 import { lockScroll } from '../lib/smoothScroll';
 import { useItemHistory } from '../hooks/useHistory';
 import { formatRelativeTime } from '../lib/history';
+import { normalizeTags } from '../lib/tags';
+import TagInput from './TagInput';
 import './TrackerItem.css';
 
 const MEDIA_TYPES = [
@@ -16,7 +18,7 @@ const MEDIA_TYPES = [
 ];
 const READ_TYPES = ['manga', 'magazine', 'book'];
 
-export default function TrackerItem({ item, onUpdate, onDelete }) {
+export default function TrackerItem({ item, onUpdate, onDelete, tagSuggestions = [] }) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [notes, setNotes] = useState(item.notes || '');
   // Keep local notes in sync when the item changes elsewhere (e.g. another device)
@@ -31,6 +33,7 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
   const [editType, setEditType] = useState(item.type);
   const [editTotal, setEditTotal] = useState(item.total || '');
   const [editCoverUrl, setEditCoverUrl] = useState(item.coverUrl || '');
+  const [editTags, setEditTags] = useState(item.tags || []);
 
   const progress = item.total ? Math.min((item.current / item.total) * 100, 100) : 0;
   const isCompleted = item.total && item.current >= item.total;
@@ -164,7 +167,8 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
       type: editType,
       total,
       current: total ? Math.min(item.current || 0, total) : item.current,
-      coverUrl: editCoverUrl.trim()
+      coverUrl: editCoverUrl.trim(),
+      tags: normalizeTags(editTags),
     });
     setIsEditing(false);
     setIsExpanded(true);
@@ -176,6 +180,7 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
     setEditType(item.type);
     setEditTotal(item.total || '');
     setEditCoverUrl(item.coverUrl || '');
+    setEditTags(item.tags || []);
     setIsEditing(false);
     setIsExpanded(true);
   };
@@ -284,6 +289,11 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
           </div>
         </div>
 
+        <div className="form-group">
+          <label className="elegant-label">Tags</label>
+          <TagInput value={editTags} onChange={setEditTags} suggestions={tagSuggestions} />
+        </div>
+
         <div className="edit-actions" style={{ paddingTop: '1rem', marginTop: '1rem', borderTop: '1px solid var(--border-light)' }}>
           <button className="btn-primary mini-btn" onClick={handleSaveEdit} disabled={!editTitle.trim()}>Save Changes</button>
           <button className="btn-secondary mini-btn" onClick={handleCancelEdit}>Cancel</button>
@@ -318,6 +328,15 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
             </span>
           </h3>
           {item.alias && <div className="item-alias">{item.alias}</div>}
+          {item.tags?.length > 0 && (
+            <div className="tag-pills item-tags">
+              {/* Full list in the detail view; first 3 on the card */}
+              {(isModal ? item.tags : item.tags.slice(0, 3)).map((t) => (
+                <span key={t} className="tag-pill">{t}</span>
+              ))}
+              {!isModal && item.tags.length > 3 && <span className="tag-pill">+{item.tags.length - 3}</span>}
+            </div>
+          )}
           
           {item.rating > 0 && (
             <div className="item-rating view-stars">
@@ -483,6 +502,7 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
                     setEditType(item.type);
                     setEditTotal(item.total || '');
                     setEditCoverUrl(item.coverUrl || '');
+                    setEditTags(item.tags || []);
                     setIsExpanded(false);
                     setIsEditing(true);
                   }}>Edit Info</button>

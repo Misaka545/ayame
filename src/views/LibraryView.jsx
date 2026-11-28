@@ -1,10 +1,15 @@
 import { useMemo, useState } from 'react';
-import { motion, AnimatePresence, LayoutGroup } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import TrackerItem from '../components/TrackerItem';
 import SortDropdown from '../components/SortDropdown';
 import { MobileBrand } from '../components/layout/Navigation';
-import { PlusIcon, SearchIcon } from '../components/icons';
-import { FILTERS, SORT_OPTIONS, countByFilter, filterAndSortItems } from '../lib/items';
+import TagFilterMenu from '../components/TagFilterMenu';
+import { CloseIcon, PlusIcon, SearchIcon } from '../components/icons';
+import {
+  STATUS_FILTERS, TYPE_FILTERS, SORT_OPTIONS,
+  countByFilter, filterAndSortItems, hasActiveFilters,
+} from '../lib/items';
+import { collectTags, tagKey } from '../lib/tags';
 import { scrollToTop } from '../lib/smoothScroll';
 
 // Animation tuning
@@ -27,27 +32,68 @@ function scrollListToTopIfNeeded() {
 
 /**
  * Library tab: search, filter tabs, sort, and the animated card grid.
- * `view` ({ filter, search, sortBy }) lives in App so it survives tab switches.
+ * `view` ({ statuses, types, tags, search, sortBy }) lives in App so it
+ * survives tab switches and is remembered between visits.
  */
-export default function LibraryView({ items, loading, view, onViewChange, isMobile, onUpdate, onDelete, onAdd }) {
-  const { filter, search, sortBy } = view;
+export default function LibraryView({ items, loading, view, onViewChange, isMobile, onUpdate, onDelete, onAdd, tagSuggestions }) {
+  const { tags, search, sortBy } = view;
   const [isMobileSearchActive, setIsMobileSearchActive] = useState(false);
 
   const filterCounts = useMemo(() => countByFilter(items), [items]);
+  const allTags = useMemo(() => collectTags(items), [items]);
   const displayItems = useMemo(() => filterAndSortItems(items, view), [items, view]);
+  const filtersActive = hasActiveFilters(view);
 
   const setSearch = (value) => onViewChange({ ...view, search: value });
 
-  const handleFilterChange = (key, e) => {
-    if (key === filter) return;
-    onViewChange({ ...view, filter: key });
+  // Toggle a chip within its group (statuses or types); groups combine with AND.
+  const toggleFilter = (group, key, e) => {
+    const current = view[group];
+    const next = current.includes(key) ? current.filter((k) => k !== key) : [...current, key];
+    onViewChange({ ...view, [group]: next });
     scrollListToTopIfNeeded();
-    // Keep the chosen tab centred in the horizontally scrolling strip (mobile)
+    // Keep the tapped chip in view in the horizontally scrolling strip (mobile)
     const btn = e?.currentTarget;
-    const strip = btn?.parentElement;
+    const strip = btn?.closest('.filter-tabs');
     if (btn && strip && strip.scrollWidth > strip.clientWidth) {
       strip.scrollTo({ left: btn.offsetLeft - (strip.clientWidth - btn.offsetWidth) / 2, behavior: 'smooth' });
     }
+  };
+
+  const setTagFilter = (next) => {
+    onViewChange({ ...view, tags: next });
+    scrollListToTopIfNeeded();
+  };
+
+  const clearFilters = () => {
+    onViewChange({ ...view, statuses: [], types: [], tags: [] });
+    scrollListToTopIfNeeded();
+  };
+
+  const renderChip = (group, { key, label }) => {
+    const isActive = view[group].includes(key);
+    return (
+      <button
+        key={key}
+        aria-pressed={isActive}
+        className={`filter-tab ${isActive ? 'active' : ''}`}
+        onClick={(e) => toggleFilter(group, key, e)}
+      >
+        <AnimatePresence initial={false}>
+          {isActive && (
+            <motion.span
+              className="filter-tab-pill"
+              initial={{ opacity: 0, scale: 0.85 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.85 }}
+              transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+            />
+          )}
+        </AnimatePresence>
+        <span className="filter-tab-label">{label}</span>
+        {filterCounts[key] > 0 && <span className="filter-tab-count">{filterCounts[key]}</span>}
+      </button>
+    );
   };
 
   const handleSortChange = (value) => {
@@ -110,34 +156,36 @@ export default function LibraryView({ items, loading, view, onViewChange, isMobi
               </div>
             )}
 
-            <LayoutGroup id="library-filters">
-              <motion.div className="filter-tabs" layoutScroll role="tablist" aria-label="Filter collection">
-                {FILTERS.map((f) => {
-                  const isActive = filter === f.key;
-                  return (
-                    <button
-                      key={f.key}
-                      role="tab"
-                      aria-selected={isActive}
-                      className={`filter-tab ${isActive ? 'active' : ''}`}
-                      onClick={(e) => handleFilterChange(f.key, e)}
-                    >
-                      {isActive && (
-                        <motion.span
-                          layoutId="filter-active-pill"
-                          className="filter-tab-pill"
-                          transition={{ type: 'spring', stiffness: 520, damping: 40 }}
-                        />
-                      )}
-                      <span className="filter-tab-label">{f.label}</span>
-                      {filterCounts[f.key] > 0 && (
-                        <span className="filter-tab-count">{filterCounts[f.key]}</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </motion.div>
-            </LayoutGroup>
+            <div className="filter-row">
+              <div className="filter-tabs" role="toolbar" aria-label="Filter collection">
+                <button
+                  className={`filter-tab ${filtersActive ? '' : 'active'}`}
+                  aria-pressed={!filtersActive}
+                  onClick={clearFilters}
+                >
+                  {!filtersActive && <span className="filter-tab-pill" />}
+                  <span className="filter-tab-label">All</span>
+                  {filterCounts.all > 0 && <span className="filter-tab-count">{filterCounts.all}</span>}
+                </button>
+                <span className="filter-divider" aria-hidden="true" />
+                {STATUS_FILTERS.map((f) => renderChip('statuses', f))}
+                <span className="filter-divider" aria-hidden="true" />
+                {TYPE_FILTERS.map((f) => renderChip('types', f))}
+              </div>
+              <TagFilterMenu allTags={allTags} selected={tags} onChange={setTagFilter} />
+            </div>
+
+            {(tags.length > 0 || filtersActive) && (
+              <div className="active-filters">
+                {tags.map((t) => (
+                  <button key={tagKey(t)} className="active-filter-chip" onClick={() => setTagFilter(tags.filter((x) => x !== t))}>
+                    #{t}
+                    <CloseIcon size={12} strokeWidth={2.5} />
+                  </button>
+                ))}
+                <button className="clear-filters" onClick={clearFilters}>Clear filters</button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -194,7 +242,7 @@ export default function LibraryView({ items, loading, view, onViewChange, isMobi
                       viewport={{ once: true, amount: 0.15 }}
                       transition={{ layout: LAYOUT_SPRING }}
                     >
-                      <TrackerItem item={item} onUpdate={onUpdate} onDelete={onDelete} />
+                      <TrackerItem item={item} onUpdate={onUpdate} onDelete={onDelete} tagSuggestions={tagSuggestions} />
                     </motion.div>
                   ))
                 ) : (
@@ -208,7 +256,7 @@ export default function LibraryView({ items, loading, view, onViewChange, isMobi
                   >
                     <h3 className="empty-title heading-serif">No series found</h3>
                     <p className="empty-text">
-                      {search || filter !== 'all'
+                      {search || filtersActive
                         ? 'Try adjusting your search or filters.'
                         : 'Your collection is empty. Tap + to add your first entry.'}
                     </p>

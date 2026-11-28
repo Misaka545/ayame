@@ -575,6 +575,159 @@ html.scroll-locked {
   color: var(--bg-main);
 }
 
+/* Filter chips row + tag filter button */
+.filter-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.filter-row .filter-tabs {
+  flex: 1;
+  min-width: 0;
+}
+
+.filter-divider {
+  flex-shrink: 0;
+  align-self: center;
+  width: 1px;
+  height: 1.25rem;
+  background: var(--border-light);
+}
+
+.tag-filter {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.tag-filter-trigger.active {
+  background: var(--surface-cream);
+  border-color: var(--surface-cream);
+  color: var(--bg-main);
+}
+
+.tag-filter-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  width: min(280px, calc(100vw - 2rem));
+  padding: 0.4rem;
+  background: var(--bg-main);
+  border: 1px solid var(--border-focus);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
+}
+
+.tag-filter-search {
+  width: 100%;
+  margin-bottom: 0.35rem;
+  padding: 0.5rem 0.7rem;
+  background: var(--bg-input);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.tag-filter-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.tag-filter-option {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.tag-filter-option:hover {
+  background: var(--bg-card-hover);
+}
+
+.tag-filter-option.checked {
+  color: var(--text-primary);
+}
+
+.tag-filter-option input {
+  accent-color: var(--surface-cream);
+}
+
+.tag-filter-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-filter-count {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.tag-filter-empty {
+  margin: 0;
+  padding: 0.6rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+
+.active-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.6rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-pill);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.active-filter-chip:hover {
+  border-color: var(--border-focus);
+}
+
+.clear-filters {
+  padding: 0.25rem 0.4rem;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.clear-filters:hover {
+  color: var(--text-primary);
+}
+
 /* ===== ITEMS LIST ===== */
 .items-list {
   /* positioned so AnimatePresence "popLayout" exits stay in place */

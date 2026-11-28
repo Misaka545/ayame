@@ -2,10 +2,12 @@ import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import WindowFrame from './WindowFrame';
 import AniListTitleInput from './AniListTitleInput';
+import TagInput from './TagInput';
+import { normalizeTags } from '../lib/tags';
 import { compressAndEncodeImage } from '../utils/imageCompressor';
 import { lockScroll } from '../lib/smoothScroll';
 import './EntryForm.css';
-export default function EntryForm({ onAdd, prefillData, isOpen, onClose }) {
+export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSuggestions = [] }) {
   const [title, setTitle] = useState('');
   const [coverUrl, setCoverUrl] = useState('');
   const [type, setType] = useState('anime');
@@ -13,6 +15,7 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose }) {
   const [status, setStatus] = useState('watching');
   const [alias, setAlias] = useState('');
   const [anilist, setAnilist] = useState(null); // { id, url } when picked from AniList
+  const [tags, setTags] = useState([]);
 
   // Reset the form each time the modal opens (adjusting state during render
   // instead of in an effect avoids an extra render pass).
@@ -27,6 +30,7 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose }) {
       setStatus('watching');
       setAlias('');
       setAnilist(null);
+      setTags([]);
     }
   }
 
@@ -37,6 +41,8 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose }) {
     setTotal(fields.total ? String(fields.total) : '');
     setCoverUrl(fields.coverUrl);
     setAnilist({ id: fields.anilistId, url: fields.anilistUrl });
+    // Keep tags the user already typed, add the AniList genres
+    setTags((current) => normalizeTags([...current, ...fields.tags]));
   };
 
   const hasPushedState = useRef(false);
@@ -104,6 +110,7 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose }) {
       alias: alias.trim(),
       rating: 0,
       notes: '',
+      tags: normalizeTags(tags),
       createdAt: new Date().toISOString(),
       ...(anilist ? { anilistId: anilist.id, anilistUrl: anilist.url } : {}),
     });
@@ -250,6 +257,11 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose }) {
                       </button>
                     ))}
                   </div>
+                </div>
+
+                <div className="form-group">
+                  <label className="elegant-label">Tags</label>
+                  <TagInput value={tags} onChange={setTags} suggestions={tagSuggestions} placeholder="e.g. Isekai, Rewatch…" />
                 </div>
 
                 <div className="form-actions">

@@ -1,17 +1,30 @@
 // Pure helpers for tracker entries: validation, timestamps, filtering, sorting.
+import { hasTag, normalizeTags } from './tags';
 
 export const VALID_STATUSES = ['watching', 'planned', 'completed', 'on-hold', 'dropped'];
 
-export const FILTERS = [
-  { key: 'all', label: 'All' },
+// Library filter chips. Choices within a group are OR'd; groups are AND'd
+// (e.g. Anime + Manga + Active = in-progress anime or manga).
+export const STATUS_FILTERS = [
   { key: 'watching', label: 'Active' },
+  { key: 'planned', label: 'Planned' },
   { key: 'completed', label: 'Finished' },
+  { key: 'on-hold', label: 'On Hold' },
+  { key: 'dropped', label: 'Dropped' },
+];
+
+export const TYPE_FILTERS = [
   { key: 'anime', label: 'Anime' },
   { key: 'manga', label: 'Manga' },
   { key: 'movie', label: 'Movie' },
   { key: 'magazine', label: 'Magazine' },
   { key: 'book', label: 'Book' },
 ];
+
+export const DEFAULT_LIBRARY_VIEW = { statuses: [], types: [], tags: [], search: '', sortBy: 'newest' };
+
+export const hasActiveFilters = (view) =>
+  view.statuses.length > 0 || view.types.length > 0 || view.tags.length > 0;
 
 export const SORT_OPTIONS = [
   { value: 'newest', label: 'Recently Added' },
@@ -53,6 +66,7 @@ export function sanitizeImportedItem(raw) {
     total,
     rating,
     notes: typeof raw.notes === 'string' ? raw.notes : '',
+    tags: normalizeTags(raw.tags),
   };
 }
 
@@ -89,12 +103,11 @@ export function prepareItemForSave(next, prev) {
   return item;
 }
 
-// Number of entries behind each filter tab
+// Number of entries behind each filter chip (status and type keys don't overlap)
 export function countByFilter(items) {
   const counts = { all: items.length };
   for (const i of items) {
-    if (i.status === 'watching') counts.watching = (counts.watching || 0) + 1;
-    if (i.status === 'completed') counts.completed = (counts.completed || 0) + 1;
+    if (i.status) counts[i.status] = (counts[i.status] || 0) + 1;
     if (i.type) counts[i.type] = (counts[i.type] || 0) + 1;
   }
   return counts;
@@ -114,19 +127,21 @@ const SORTERS = {
   rating: (a, b) => (b.rating || 0) - (a.rating || 0),
 };
 
-export function filterAndSortItems(items, { filter, search, sortBy }) {
+export function filterAndSortItems(items, { statuses = [], types = [], tags = [], search = '', sortBy }) {
   let result = items;
 
-  if (filter === 'watching' || filter === 'completed') {
-    result = result.filter((i) => i.status === filter);
-  } else if (filter !== 'all') {
-    result = result.filter((i) => i.type === filter);
-  }
+  if (statuses.length) result = result.filter((i) => statuses.includes(i.status));
+  if (types.length) result = result.filter((i) => types.includes(i.type));
+  // Tags: entry must have at least one of the chosen tags
+  if (tags.length) result = result.filter((i) => tags.some((t) => hasTag(i, t)));
 
   const q = search.trim().toLowerCase();
   if (q) {
     result = result.filter(
-      (i) => (i.title || '').toLowerCase().includes(q) || (i.alias && i.alias.toLowerCase().includes(q))
+      (i) =>
+        (i.title || '').toLowerCase().includes(q) ||
+        (i.alias && i.alias.toLowerCase().includes(q)) ||
+        (i.tags || []).some((t) => t.toLowerCase().includes(q))
     );
   }
 

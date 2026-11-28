@@ -1,0 +1,117 @@
+.tag-input {
+  position: relative;
+}
+
+.tag-input-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 48px;
+  padding: 0.45rem 0.6rem;
+  background: var(--bg-input);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  cursor: text;
+  transition: var(--transition-smooth);
+}
+
+.tag-input-box:focus-within {
+  border-color: var(--surface-cream);
+  background: var(--bg-card-hover);
+}
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.2rem 0.25rem 0.2rem 0.6rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-pill);
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  line-height: 1.3;
+}
+
+.tag-chip-remove {
+  display: flex;
+  padding: 0.15rem;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.tag-chip-remove:hover {
+  color: var(--text-primary);
+  background: var(--bg-input);
+}
+
+.tag-input-field {
+  flex: 1;
+  min-width: 7rem;
+  padding: 0.3rem 0.2rem;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+}
+
+.tag-input-field::placeholder {
+  color: var(--text-muted);
+}
+
+.tag-suggestions {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  background: var(--bg-main);
+  border: 1px solid var(--border-focus);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
+}
+
+.tag-suggestions li {
+  padding: 0.5rem 0.7rem;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.tag-suggestions li.highlighted {
+  background: var(--bg-card-hover);
+}
+
+/* Read-only tag pills on cards / detail view */
+.tag-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.tag-pill {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  font-size: 0.7rem;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+@media (max-width: 500px) {
+  /* 16px stops iOS zooming into the field */
+  .tag-input-field {
+    font-size: 1rem;
+  }
+}

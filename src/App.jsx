@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import EntryForm from './components/EntryForm';
 import ConfirmModal from './components/ConfirmModal';
@@ -13,6 +13,8 @@ import { useToasts } from './hooks/useToasts';
 import { useTheme } from './hooks/useTheme';
 import { useEdgeSwipe, useIsMobile } from './hooks/useLayout';
 import { requestPersistentStorage } from './lib/db';
+import { DEFAULT_LIBRARY_VIEW } from './lib/items';
+import { collectTags, normalizeTags } from './lib/tags';
 import { initSmoothScroll, destroySmoothScroll, scrollToTop, setScrollPausedByView } from './lib/smoothScroll';
 import './App.css';
 
@@ -20,7 +22,25 @@ import './App.css';
 const ProfileView = lazy(() => import('./views/ProfileView'));
 const StatsView = lazy(() => import('./views/StatsView'));
 
-const DEFAULT_LIBRARY_VIEW = { filter: 'all', search: '', sortBy: 'newest' };
+const VIEW_STORAGE_KEY = 'ayame-library-view';
+
+// Restore the last used filters and sort (search is not remembered).
+function loadLibraryView() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(VIEW_STORAGE_KEY) || 'null');
+    if (!saved) return DEFAULT_LIBRARY_VIEW;
+    const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
+    return {
+      ...DEFAULT_LIBRARY_VIEW,
+      statuses: list(saved.statuses),
+      types: list(saved.types),
+      tags: normalizeTags(saved.tags),
+      sortBy: typeof saved.sortBy === 'string' ? saved.sortBy : DEFAULT_LIBRARY_VIEW.sortBy,
+    };
+  } catch {
+    return DEFAULT_LIBRARY_VIEW;
+  }
+}
 
 export default function App() {
   const { config: confirmConfig, confirm, alert } = useConfirm();
@@ -31,7 +51,7 @@ export default function App() {
   const isMobile = useIsMobile();
 
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [libraryView, setLibraryView] = useState(DEFAULT_LIBRARY_VIEW);
+  const [libraryView, setLibraryView] = useState(loadLibraryView);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
@@ -40,6 +60,18 @@ export default function App() {
     onOpen: () => setIsSidebarOpen(true),
     onClose: () => setIsSidebarOpen(false),
   });
+
+  useEffect(() => {
+    const { statuses, types, tags, sortBy } = libraryView;
+    try {
+      localStorage.setItem(VIEW_STORAGE_KEY, JSON.stringify({ statuses, types, tags, sortBy }));
+    } catch {
+      // Storage unavailable; filters just won't be remembered
+    }
+  }, [libraryView]);
+
+  // Existing tags, most used first, offered as suggestions when tagging
+  const tagSuggestions = useMemo(() => collectTags(items).map((t) => t.tag), [items]);
 
   // Data only lives on this device, so ask the browser not to evict it.
   useEffect(() => {
@@ -67,7 +99,7 @@ export default function App() {
 
   // Clicking a dashboard pick opens it in the Library
   const openItemInLibrary = (item) => {
-    setLibraryView((v) => ({ ...v, filter: 'all', search: item.title }));
+    setLibraryView((v) => ({ ...v, statuses: [], types: [], tags: [], search: item.title }));
     navigate('collection');
   };
 
@@ -108,6 +140,7 @@ export default function App() {
             onUpdate={updateItem}
             onDelete={deleteItem}
             onAdd={openAddModal}
+            tagSuggestions={tagSuggestions}
           />
         )}
 
@@ -141,6 +174,7 @@ export default function App() {
         onClose={() => setIsAddModalOpen(false)}
         onAdd={addItem}
         prefillData={null}
+        tagSuggestions={tagSuggestions}
       />
 
       <ConfirmModal {...confirmConfig} />
