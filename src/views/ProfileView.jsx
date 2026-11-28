@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import WindowFrame from '../components/WindowFrame';
+import ImportDialog from '../components/ImportDialog';
 import { DownloadIcon, UploadIcon } from '../components/icons';
 import { sanitizeImportedItem } from '../lib/items';
 import { getStorageInfo, requestPersistentStorage } from '../lib/db';
@@ -28,6 +29,7 @@ function formatBytes(bytes) {
 export default function ProfileView({ items, history, theme, onToggleTheme, importItems, confirm, alert }) {
   const fileInputRef = useRef(null);
   const [storage, setStorage] = useState(null);
+  const [importSource, setImportSource] = useState(null); // 'mal' | 'anilist' | null
 
   useEffect(() => {
     let alive = true;
@@ -154,9 +156,40 @@ export default function ProfileView({ items, history, theme, onToggleTheme, impo
                 Import Data
               </button>
             </div>
+
+            <h3 className="settings-heading">Import from other sites</h3>
+            <p className="setting-desc" style={{ marginBottom: '0.75rem' }}>
+              Bring in your list from MyAnimeList or AniList. You'll see a preview before anything is saved.
+            </p>
+            <div className="settings-action-row">
+              <button className="setting-action-btn" onClick={() => setImportSource('mal')}>
+                <DownloadIcon size={20} />
+                MyAnimeList
+              </button>
+              <button className="setting-action-btn" onClick={() => setImportSource('anilist')}>
+                <DownloadIcon size={20} />
+                AniList
+              </button>
+            </div>
           </div>
         </div>
       </WindowFrame>
+
+      {importSource && (
+        <ImportDialog
+          source={importSource}
+          existingItems={items}
+          importItems={importItems}
+          onClose={() => setImportSource(null)}
+          onDone={({ added, updated, skipped }) => {
+            setImportSource(null);
+            const parts = [`${added} added`];
+            if (updated) parts.push(`${updated} updated`);
+            if (skipped) parts.push(`${skipped} left unchanged`);
+            alert(`Import finished: ${parts.join(', ')}.`, 'Import Complete');
+          }}
+        />
+      )}
     </div>
   );
 }

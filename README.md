@@ -15,6 +15,7 @@ A personal anime, manga, movie and book tracker built with React. Everything run
 - Library with search, combinable filters (status + type + tags), sorting and smooth (Lenis) scrolling
 - Dashboard carousel with random picks from your collection
 - Export/import the whole library as a JSON backup file
+- Import your list from MyAnimeList (XML export, .xml or .xml.gz) or AniList (public lists by username), with a preview and duplicate handling
 - Dark and light theme
 
 ## Your data
@@ -25,7 +26,7 @@ Your library is only saved on the device and browser you use it in.
 - **Protect it from cleanup:** Profile → *Protect* asks the browser not to clear the data when disk space is low. Installed apps usually get this automatically.
 - **Moving from the old cloud version:** open the old (Firebase) version, export your data from Profile, then import that file here.
 
-The AniList search is the only feature that uses the internet; it sends the title you type to AniList's public API.
+Only the AniList features use the internet: search sends the title you type, the AniList import sends the username, and the MyAnimeList import (optionally) sends the list's MyAnimeList ids to look up covers. Nothing else leaves your device.
 
 ## Tech Stack
 
@@ -72,7 +73,8 @@ src/
     history.js            History merging, streaks, relative times
     stats.js              Derived statistics for the Stats tab
     tags.js               Tag normalisation and library tag counts
-    anilist.js            AniList search client
+    anilist.js            AniList search and import queries
+    importers.js          MyAnimeList/AniList parsing and merge planning
     smoothScroll.js       Lenis setup and scroll locking
   views/                  Dashboard, Library, Stats and Profile tabs
   components/             Cards, forms, carousel, toasts, navigation, icons
