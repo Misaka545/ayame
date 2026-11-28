@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { FocusRail } from '../components/FocusRail';
+import ContinueStrip from '../components/ContinueStrip';
 import { LayersIcon, PlusIcon } from '../components/icons';
 import { pickRecommendations } from '../lib/items';
 
-// Home tab: a carousel of random picks from the collection.
-export default function DashboardView({ items, loading, onAdd, onOpenItem }) {
+// Home tab: in-progress entries and streak, then a carousel of random picks.
+export default function DashboardView({ items, history, loading, onAdd, onOpenItem, onUpdate }) {
   const [shuffleSeed, setShuffleSeed] = useState(() => Math.floor(Math.random() * 1e9));
 
   const focusRailItems = useMemo(
@@ -27,6 +28,7 @@ export default function DashboardView({ items, loading, onAdd, onOpenItem }) {
           onAddClick={onAdd}
           onItemClick={onOpenItem}
           onShuffle={() => setShuffleSeed(Math.floor(Math.random() * 1e9))}
+          topSlot={<ContinueStrip items={items} history={history} onUpdate={onUpdate} onOpenItem={onOpenItem} />}
           className="!h-full"
         />
       </section>

@@ -2,15 +2,17 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import EntryForm from './components/EntryForm';
 import ConfirmModal from './components/ConfirmModal';
+import Toaster from './components/Toaster';
 import { AppHeader, MobileNav, Sidebar } from './components/layout/Navigation';
-import { LoadingScreen, LoginScreen } from './views/AuthScreens';
 import DashboardView from './views/DashboardView';
 import LibraryView from './views/LibraryView';
-import { useAuth } from './hooks/useAuth';
 import { useConfirm } from './hooks/useConfirm';
 import { useItems } from './hooks/useItems';
+import { useHistory } from './hooks/useHistory';
+import { useToasts } from './hooks/useToasts';
 import { useTheme } from './hooks/useTheme';
 import { useEdgeSwipe, useIsMobile } from './hooks/useLayout';
+import { requestPersistentStorage } from './lib/db';
 import { initSmoothScroll, destroySmoothScroll, scrollToTop, setScrollPausedByView } from './lib/smoothScroll';
 import './App.css';
 
@@ -21,8 +23,9 @@ const DEFAULT_LIBRARY_VIEW = { filter: 'all', search: '', sortBy: 'newest' };
 
 export default function App() {
   const { config: confirmConfig, confirm, alert } = useConfirm();
-  const { user, authLoading, login, logout } = useAuth({ alert });
-  const { items, loading, addItem, updateItem, deleteItem, importItems } = useItems(user, { alert });
+  const toast = useToasts();
+  const { items, loading, addItem, updateItem, deleteItem, importItems } = useItems({ alert, toast });
+  const history = useHistory();
   const { theme, toggleTheme } = useTheme();
   const isMobile = useIsMobile();
 
@@ -36,6 +39,11 @@ export default function App() {
     onOpen: () => setIsSidebarOpen(true),
     onClose: () => setIsSidebarOpen(false),
   });
+
+  // Data only lives on this device, so ask the browser not to evict it.
+  useEffect(() => {
+    requestPersistentStorage();
+  }, []);
 
   // Lenis smooth scrolling for the whole app (skipped for reduced-motion users)
   useEffect(() => {
@@ -62,16 +70,6 @@ export default function App() {
     navigate('collection');
   };
 
-  if (authLoading) return <LoadingScreen />;
-  if (!user) {
-    return (
-      <>
-        <LoginScreen onLogin={login} />
-        <ConfirmModal {...confirmConfig} />
-      </>
-    );
-  }
-
   return (
     <MotionConfig reducedMotion="user">
       {!isMobile && (
@@ -85,11 +83,18 @@ export default function App() {
 
       <div className="app fade-in" {...swipeHandlers}>
         {!isMobile && (
-          <AppHeader user={user} onOpenMenu={() => setIsSidebarOpen(true)} onNavigate={navigate} />
+          <AppHeader onOpenMenu={() => setIsSidebarOpen(true)} onNavigate={navigate} />
         )}
 
         {activeTab === 'dashboard' && (
-          <DashboardView items={items} loading={loading} onAdd={openAddModal} onOpenItem={openItemInLibrary} />
+          <DashboardView
+            items={items}
+            history={history}
+            loading={loading}
+            onAdd={openAddModal}
+            onOpenItem={openItemInLibrary}
+            onUpdate={updateItem}
+          />
         )}
 
         {activeTab === 'collection' && (
@@ -108,12 +113,11 @@ export default function App() {
         {activeTab === 'user' && (
           <Suspense fallback={null}>
             <ProfileView
-              user={user}
               items={items}
+              history={history}
               theme={theme}
               onToggleTheme={toggleTheme}
               importItems={importItems}
-              onLogout={logout}
               confirm={confirm}
               alert={alert}
             />
@@ -122,7 +126,7 @@ export default function App() {
       </div>
 
       {isMobile && (
-        <MobileNav user={user} activeTab={activeTab} onNavigate={navigate} onAdd={openAddModal} />
+        <MobileNav activeTab={activeTab} onNavigate={navigate} onAdd={openAddModal} />
       )}
 
       <EntryForm
@@ -133,6 +137,7 @@ export default function App() {
       />
 
       <ConfirmModal {...confirmConfig} />
+      <Toaster toasts={toast.toasts} onAction={toast.runAction} onDismiss={toast.dismiss} />
     </MotionConfig>
   );
 }

@@ -1,86 +1,47 @@
 # Ayame - Personal Collection Tracker
 
-A personal anime and manga tracker built with React and Firebase. Track your watching/reading progress, manage your collection, and get random recommendations from your list.
+A personal anime, manga, movie and book tracker built with React. Everything runs and is stored locally on your device: no account, no server, no cloud database.
 
 ## Features
 
-- Google sign-in authentication for multi-user access (each user has their own private database)
-- Add anime and manga entries with cover images, progress, and ratings
-- Real-time sync with Firebase Firestore (with offline persistence)
-- Dashboard with stats and a discovery/recommendation shuffle
-- Collection view with search, filters, and sorting
-- Export/import collection as JSON backup
-- Dark and light theme toggle
-- PWA support with service worker for offline use
-- Image compression for cover uploads
+- Works fully offline; data is stored in the browser's IndexedDB on this device
+- Install as an app (PWA) from the browser menu → *Install Ayame*
+- Add entries manually or search AniList to fill in title, alias, type, total and cover
+- Track progress, status, rating and notes; entries auto-complete when progress reaches the total
+- Progress history per entry, a daily streak, and a "Continue" row on the dashboard
+- Undo for deletes and progress changes (toast with an Undo button)
+- Library with search, filters, sorting and smooth (Lenis) scrolling
+- Dashboard carousel with random picks from your collection
+- Export/import the whole library as a JSON backup file
+- Dark and light theme
+
+## Your data
+
+Your library is only saved on the device and browser you use it in.
+
+- **Back up regularly:** Profile → *Export Data* downloads a JSON file. Use *Import Data* to restore it or to move your library to another device.
+- **Protect it from cleanup:** Profile → *Protect* asks the browser not to clear the data when disk space is low. Installed apps usually get this automatically.
+- **Moving from the old cloud version:** open the old (Firebase) version, export your data from Profile, then import that file here.
+
+The AniList search is the only feature that uses the internet; it sends the title you type to AniList's public API.
 
 ## Tech Stack
 
-- React 19
-- Vite 8
-- Firebase Firestore (with persistent local cache)
-- Firebase Authentication (Google sign-in)
-- Vanilla CSS
-- Deployed on Vercel
+- React 19 + Vite 8
+- IndexedDB (no backend)
+- framer-motion, Lenis, Tailwind CSS (utility classes) + vanilla CSS
+- AniList GraphQL API for search
 
 ## Setup
-
-1. Clone the repository:
 
 ```bash
 git clone https://github.com/Misaka545/anitodolist
 cd anitodolist
-```
-
-2. Install dependencies:
-
-```bash
 npm install
-```
-
-3. Create a `.env` file in the root with your Firebase config:
-
-```
-VITE_FIREBASE_API_KEY=your_api_key
-VITE_FIREBASE_AUTH_DOMAIN=your_auth_domain
-VITE_FIREBASE_PROJECT_ID=your_project_id
-VITE_FIREBASE_STORAGE_BUCKET=your_storage_bucket
-VITE_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
-VITE_FIREBASE_APP_ID=your_app_id
-VITE_FIREBASE_MEASUREMENT_ID=your_measurement_id
-```
-
-Or pull env variables directly from Vercel:
-
-```bash
-npx vercel link
-npx vercel env pull .env
-```
-
-4. Start the development server:
-
-```bash
 npm run dev
 ```
 
-## Firebase Setup
-
-1. Create a project at https://console.firebase.google.com
-2. Enable Firestore Database
-3. Enable Authentication and add Google as a sign-in provider
-4. Add your deployment domain to Authentication > Settings > Authorized domains
-5. Set Firestore security rules to restrict access to your account:
-
-```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /users/{userId}/items/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-  }
-}
-```
+No environment variables or accounts are needed.
 
 ## Build
 
@@ -93,22 +54,28 @@ npm run preview
 
 ```
 src/
-  App.jsx              Main app with auth gate and tracker logic
-  main.jsx             Entry point with PWA registration
-  index.css            Global styles and design tokens
-  App.css              App-specific styles and auth screen
+  App.jsx                 Composes the app: tabs, modals, toasts
+  main.jsx                Entry point and PWA service-worker registration
+  index.css / App.css     Design tokens and app styles
+  hooks/
+    useItems.js           Library data, writes, undo and history logging
+    useHistory.js         Progress-history readers
+    useToasts.js          Toast queue (used for Undo)
+    useConfirm.js         Shared confirm/alert dialog state
+    useTheme.js           Light/dark theme
+    useLayout.js          Mobile breakpoint and sidebar swipe
   lib/
-    firebase.js        Firebase, Firestore, and Auth initialization
-  components/
-    EntryForm.jsx      Form for adding new entries
-    TrackerItem.jsx     Individual tracker item card
-    WindowFrame.jsx     Reusable card wrapper component
-  utils/
-    imageCompressor.js  Client-side image compression utility
+    db.js                 IndexedDB storage (items + history)
+    items.js              Entry validation, timestamps, filtering, sorting
+    history.js            History merging, streaks, relative times
+    anilist.js            AniList search client
+    smoothScroll.js       Lenis setup and scroll locking
+  views/                  Dashboard, Library and Profile tabs
+  components/             Cards, forms, carousel, toasts, navigation, icons
+  utils/imageCompressor.js  Client-side cover compression
 public/
-  sw.js                Service worker
-  manifest.webmanifest PWA manifest
-  favicon.svg          App icon
+  sw.js                   Service worker (offline app shell)
+  manifest.webmanifest    PWA manifest
 ```
 
 ## License

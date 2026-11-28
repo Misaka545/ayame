@@ -42,6 +42,7 @@ export function FocusRail({
   onAddClick,
   onShuffle,
   onItemClick,
+  topSlot,
 }) {
   const [active, setActive] = React.useState(initialIndex);
   const [isHovering, setIsHovering] = React.useState(false);
@@ -164,6 +165,9 @@ export function FocusRail({
           <img src="/icon.png" alt="Ayame Logo" style={{ width: '24px', height: '24px', objectFit: 'contain' }} />
           <h1 className="app-title" style={{ fontSize: '1.2rem', margin: 0 }}>Ayame</h1>
         </div>
+
+        {/* Optional content above the carousel (e.g. "Continue" strip) */}
+        {topSlot}
 
         {/* Centered Content Wrapper (Balances the remaining space on mobile, spreads on desktop) */}
         <div className="flex flex-col flex-1 justify-center md:justify-between gap-4 md:gap-0 mt-4 md:mt-0">

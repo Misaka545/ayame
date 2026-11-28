@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import WindowFrame from './WindowFrame';
 import { compressAndEncodeImage } from '../utils/imageCompressor';
 import { lockScroll } from '../lib/smoothScroll';
+import { useItemHistory } from '../hooks/useHistory';
+import { formatRelativeTime } from '../lib/history';
 import './TrackerItem.css';
 
 const MEDIA_TYPES = [
@@ -68,7 +70,6 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
   const [isPop, setIsPop] = useState(false);
   const [editingCurrentId, setEditingCurrentId] = useState(null); 
   const [editCurrentValue, setEditCurrentValue] = useState(item.current || 0);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   const titleRef = useRef(null);
   const modalTitleRef = useRef(null);
@@ -91,7 +92,8 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
   }, []);
 
   // Freeze page scrolling behind this card's modals
-  const isAnyModalOpen = isExpanded || isEditing || showDeleteConfirm;
+  const isAnyModalOpen = isExpanded || isEditing;
+  const activity = useItemHistory(item.id, isExpanded);
   useEffect(() => {
     if (!isAnyModalOpen) return;
     return lockScroll();
@@ -446,6 +448,23 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
                 />
               </div>
 
+              {activity.length > 0 && (
+                <div className="expanded-section">
+                  <label className="expanded-label">Activity</label>
+                  <ul className="activity-list">
+                    {activity.slice(0, 5).map((r) => (
+                      <li key={r.id} className="activity-row">
+                        <span className="activity-change">
+                          {r.to > r.from ? '+' : '−'}{Math.abs(r.to - r.from)}
+                          <span className="activity-range"> ({r.from} → {r.to})</span>
+                        </span>
+                        <span className="activity-time">{formatRelativeTime(r.at)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
                 <div className="expanded-footer">
                   {item.anilistUrl && (
                     <a
@@ -467,38 +486,12 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
                     setIsExpanded(false);
                     setIsEditing(true);
                   }}>Edit Info</button>
-                  <button className="delete-btn" onClick={() => setShowDeleteConfirm(true)}>Remove from List</button>
+                  {/* Deleting is undoable from the toast, so no confirm dialog */}
+                  <button className="delete-btn" onClick={() => { closeModal(); onDelete(item.id); }}>Remove from List</button>
                 </div>
               </div>
              </>
             )}
-          </div>
-        </div>,
-        document.body
-      )}
-      {/* Delete Confirmation Modal */}
-      {showDeleteConfirm && createPortal(
-        <div className="modal-overlay" onClick={() => setShowDeleteConfirm(false)} style={{ zIndex: 100000 }}>
-          <div className="modal-content fade-in" onClick={e => e.stopPropagation()} style={{ maxWidth: '360px', width: '90%', background: 'var(--bg-main)', padding: '1.5rem', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-focus)', boxShadow: '0 10px 40px rgba(0,0,0,0.5)' }}>
-            <p style={{ color: 'var(--surface-cream)', marginBottom: '2rem', fontSize: '1rem', lineHeight: '1.5', textAlign: 'left' }}>
-              Delete <strong>{item.title}</strong> from collection?
-            </p>
-            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
-              <button 
-                className="btn-secondary" 
-                onClick={() => setShowDeleteConfirm(false)}
-                style={{ padding: '0.5rem 1.25rem', background: 'transparent', border: '1px solid var(--border-light)', borderRadius: 'var(--radius-pill)', color: 'var(--text-secondary)' }}
-              >
-                Cancel
-              </button>
-              <button 
-                className="btn-primary" 
-                onClick={() => { setShowDeleteConfirm(false); closeModal(); onDelete(item.id); }}
-                style={{ padding: '0.5rem 1.25rem', background: 'rgba(239, 68, 68, 0.15)', color: '#ef4444', fontWeight: '600', border: '1px solid rgba(239, 68, 68, 0.4)', borderRadius: 'var(--radius-pill)' }}
-              >
-                Delete
-              </button>
-            </div>
           </div>
         </div>,
         document.body

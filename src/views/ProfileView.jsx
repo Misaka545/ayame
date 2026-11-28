@@ -1,8 +1,8 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import WindowFrame from '../components/WindowFrame';
-import { DownloadIcon, LogOutIcon, UploadIcon } from '../components/icons';
-import { getAvatarUrl } from '../lib/utils';
+import { DownloadIcon, UploadIcon } from '../components/icons';
 import { sanitizeImportedItem } from '../lib/items';
+import { getStorageInfo, requestPersistentStorage } from '../lib/db';
 
 function downloadJson(data, filename) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -16,14 +16,37 @@ function downloadJson(data, filename) {
   URL.revokeObjectURL(url);
 }
 
-// Profile tab: account info, theme, backup export/import, sign-out.
-export default function ProfileView({ user, items, theme, onToggleTheme, importItems, onLogout, confirm, alert }) {
+function formatBytes(bytes) {
+  if (bytes == null) return '—';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+}
+
+// Profile tab: local library info, theme, backup export/import.
+export default function ProfileView({ items, history, theme, onToggleTheme, importItems, confirm, alert }) {
   const fileInputRef = useRef(null);
+  const [storage, setStorage] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    getStorageInfo().then((info) => alive && setStorage(info));
+    return () => { alive = false; };
+  }, [items.length, history.length]);
 
   const handleExport = () => {
     confirm('Do you want to export your entire collection to a backup file?', () => {
       downloadJson(items, `ayame-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`);
     }, 'Export Backup');
+  };
+
+  const handlePersist = async () => {
+    const granted = await requestPersistentStorage();
+    setStorage(await getStorageInfo());
+    if (!granted) {
+      alert('Your browser declined persistent storage. Installing Ayame as an app (browser menu → Install) usually allows it. Keep exporting backups regularly.', 'Storage');
+    }
   };
 
   const handleImport = (e) => {
@@ -51,27 +74,29 @@ export default function ProfileView({ user, items, theme, onToggleTheme, importI
         return;
       }
       const skippedNote = skipped > 0 ? ` ${skipped} invalid entr${skipped === 1 ? 'y' : 'ies'} will be skipped.` : '';
-      confirm(`Importing ${validItems.length} items to the cloud database. This will merge with existing online data.${skippedNote} Proceed?`, async () => {
+      confirm(`Import ${validItems.length} items into this device's library? Entries with the same ID will be replaced.${skippedNote}`, async () => {
         try {
           await importItems(validItems);
           alert(`Imported ${validItems.length} items.`, 'Success');
         } catch (err) {
           console.error('Import failed:', err);
-          alert('Import failed partway through. Some items may not have been saved.', 'Import Error');
+          alert('Import failed. No changes were saved.', 'Import Error');
         }
-      }, 'Import Storage');
+      }, 'Import Backup');
     };
     reader.readAsText(file);
   };
 
   return (
     <div className="fade-in content-container user-profile-tab" style={{ paddingTop: '2rem' }}>
-      <WindowFrame title="Account Profile">
+      <WindowFrame title="Your Library">
         <div className="user-profile-content">
           <div className="user-avatar-section">
-            <img src={getAvatarUrl(user)} alt="Avatar" className="user-avatar-large" referrerPolicy="no-referrer" />
-            <h2 className="heading-serif user-name">{user.displayName || 'User'}</h2>
-            <p className="user-email">{user.email}</p>
+            <img src="/icon.png" alt="" className="user-avatar-large" style={{ objectFit: 'contain', padding: '0.75rem' }} />
+            <h2 className="heading-serif user-name">Ayame</h2>
+            <p className="user-email">
+              {items.length} entr{items.length === 1 ? 'y' : 'ies'} · stored on this device
+            </p>
           </div>
 
           <div className="user-settings-section">
@@ -87,7 +112,31 @@ export default function ProfileView({ user, items, theme, onToggleTheme, importI
               </label>
             </div>
 
-            <h3 className="settings-heading">Data Management</h3>
+            <h3 className="settings-heading">Storage</h3>
+            <div className="setting-item">
+              <div className="setting-info">
+                <span className="setting-title">Space used</span>
+                <span className="setting-desc">{formatBytes(storage?.usage)}</span>
+              </div>
+            </div>
+            <div className="setting-item">
+              <div className="setting-info">
+                <span className="setting-title">Protected from cleanup</span>
+                <span className="setting-desc">
+                  {storage?.persisted
+                    ? 'Yes — the browser will not clear this data automatically'
+                    : 'No — the browser may clear it when the disk is low'}
+                </span>
+              </div>
+              {storage && !storage.persisted && (
+                <button className="setting-action-btn" style={{ width: 'auto' }} onClick={handlePersist}>Protect</button>
+              )}
+            </div>
+
+            <h3 className="settings-heading">Backup</h3>
+            <p className="setting-desc" style={{ marginBottom: '0.75rem' }}>
+              Your library is only saved on this device. Export a backup file regularly, and use it to move your library to another device.
+            </p>
             <input
               type="file"
               accept=".json,application/json"
@@ -105,16 +154,6 @@ export default function ProfileView({ user, items, theme, onToggleTheme, importI
                 Import Data
               </button>
             </div>
-
-            <div className="settings-divider" />
-
-            <button
-              className="setting-action-btn danger-btn"
-              onClick={() => confirm('Are you sure you want to sign out?', onLogout, 'Sign Out')}
-            >
-              <LogOutIcon size={20} />
-              Sign Out
-            </button>
           </div>
         </div>
       </WindowFrame>

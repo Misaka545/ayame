@@ -1,4 +1,3 @@
-import { getAvatarUrl } from '../../lib/utils';
 import { CloseIcon, HomeIcon, ListIcon, MenuIcon, PlusIcon, UserIcon } from '../icons';
 
 const TABS = [
@@ -40,8 +39,8 @@ export function Sidebar({ isOpen, activeTab, onNavigate, onClose }) {
   );
 }
 
-// Desktop top bar: menu button, logo, avatar shortcut to Profile.
-export function AppHeader({ user, onOpenMenu, onNavigate }) {
+// Desktop top bar: menu button, logo, shortcut to Profile.
+export function AppHeader({ onOpenMenu, onNavigate }) {
   return (
     <header className="app-header">
       <div className="header-content desktop-header-layout" style={{ padding: '0 1.5rem' }}>
@@ -54,8 +53,8 @@ export function AppHeader({ user, onOpenMenu, onNavigate }) {
             <h1 className="app-title">Ayame</h1>
           </div>
         </div>
-        <button className="header-profile-btn fade-in" onClick={() => onNavigate('user')} aria-label="Profile">
-          <img src={getAvatarUrl(user)} alt="" referrerPolicy="no-referrer" />
+        <button className="header-profile-btn header-profile-icon fade-in" onClick={() => onNavigate('user')} aria-label="Profile">
+          <UserIcon size={20} />
         </button>
       </div>
     </header>
@@ -63,7 +62,7 @@ export function AppHeader({ user, onOpenMenu, onNavigate }) {
 }
 
 // Phone bottom tab bar with an Add button between Library and Profile.
-export function MobileNav({ user, activeTab, onNavigate, onAdd }) {
+export function MobileNav({ activeTab, onNavigate, onAdd }) {
   const tab = (key) => TABS.find((t) => t.key === key);
   const navButton = ({ key, label, Icon }) => (
     <button
@@ -71,13 +70,7 @@ export function MobileNav({ user, activeTab, onNavigate, onAdd }) {
       className={`bottom-nav-item ${activeTab === key ? 'active' : ''}`}
       onClick={() => onNavigate(key)}
     >
-      {key === 'user' ? (
-        <div className="bottom-nav-avatar">
-          <img src={getAvatarUrl(user)} alt="" referrerPolicy="no-referrer" />
-        </div>
-      ) : (
-        <Icon />
-      )}
+      <Icon />
       <span>{label}</span>
     </button>
   );

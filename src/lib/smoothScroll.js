@@ -24,8 +24,9 @@ export function initSmoothScroll() {
   lenis = new Lenis({
     autoRaf: true,
     lerp: 0.1,
-    // Modals and dropdowns have their own scroll areas; let them scroll natively.
-    prevent: (node) => !!node.closest?.('.modal-overlay, .sort-dropdown-menu, .anilist-panel'),
+    // Modals, dropdowns and the dashboard have their own scroll areas; let them
+    // scroll natively (Lenis would otherwise swallow wheel events while stopped).
+    prevent: (node) => !!node.closest?.('.modal-overlay, .sort-dropdown-menu, .anilist-panel, .discovery-section'),
   });
   applyLockState();
   return lenis;
