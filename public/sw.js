@@ -1,7 +1,7 @@
-const CACHE_NAME = 'ayame-cache-v2';
+const CACHE_NAME = 'ayame-cache-v3';
 
 // Install: just activate immediately
-self.addEventListener('install', (event) => {
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
@@ -18,31 +18,39 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Fetch: Network-first strategy
-// Always try the network first, fall back to cache only if offline
+// Fetch: Network-first strategy for same-origin assets only.
+// Cross-origin traffic (Firestore, Google auth, avatars) is left to the browser:
+// Firestore has its own offline cache, and caching its streaming requests wastes storage.
 self.addEventListener('fetch', (event) => {
-  // Only cache GET requests with http or https schemes
-  if (event.request.method !== 'GET' || !event.request.url.startsWith('http')) {
-    return; // Let the browser handle it natively
-  }
+  const { request } = event;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(event.request)
+    fetch(request)
       .then((response) => {
         // Clone and cache successful responses for offline use
         if (response.ok) {
           const clone = response.clone();
           caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, clone).catch(err => {
+            cache.put(request, clone).catch(err => {
               console.warn('Cache put failed:', err);
             });
           });
         }
         return response;
       })
-      .catch(() => {
-        // Offline: try cached version
-        return caches.match(event.request);
+      .catch(async () => {
+        // Offline: try cached version; for page navigations fall back to the app shell
+        const cached = await caches.match(request);
+        if (cached) return cached;
+        if (request.mode === 'navigate') {
+          const shell = await caches.match('/');
+          if (shell) return shell;
+        }
+        return Response.error();
       })
   );
 });

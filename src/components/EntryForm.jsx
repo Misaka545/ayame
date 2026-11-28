@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import WindowFrame from './WindowFrame';
+import AniListTitleInput from './AniListTitleInput';
 import { compressAndEncodeImage } from '../utils/imageCompressor';
 import './EntryForm.css';
 export default function EntryForm({ onAdd, prefillData, isOpen, onClose }) {
@@ -10,14 +11,32 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose }) {
   const [total, setTotal] = useState('');
   const [status, setStatus] = useState('watching');
   const [alias, setAlias] = useState('');
+  const [anilist, setAnilist] = useState(null); // { id, url } when picked from AniList
 
-  useEffect(() => {
-    if (prefillData) {
-      setTitle(prefillData.title || '');
-      setCoverUrl(prefillData.imageSrc || '');
-      setType(prefillData.meta || 'anime');
+  // Reset the form each time the modal opens (adjusting state during render
+  // instead of in an effect avoids an extra render pass).
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) {
+      setTitle(prefillData?.title || '');
+      setCoverUrl(prefillData?.imageSrc || '');
+      setType(prefillData?.meta || 'anime');
+      setTotal('');
+      setStatus('watching');
+      setAlias('');
+      setAnilist(null);
     }
-  }, [prefillData]);
+  }
+
+  const handleAniListSelect = (fields) => {
+    setTitle(fields.title);
+    setAlias(fields.alias);
+    setType(fields.type);
+    setTotal(fields.total ? String(fields.total) : '');
+    setCoverUrl(fields.coverUrl);
+    setAnilist({ id: fields.anilistId, url: fields.anilistUrl });
+  };
 
   const hasPushedState = useRef(false);
 
@@ -52,9 +71,10 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose }) {
     try {
       const base64Url = await compressAndEncodeImage(file);
       setCoverUrl(base64Url);
+      e.target.value = '';
     } catch (err) {
       console.error(err);
-      alert('Failed to process image');
+      alert(err?.message === 'Image is too large even after compression' ? 'This image is too large. Please choose a smaller one.' : 'Failed to process image');
     }
   };
 
@@ -62,18 +82,23 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose }) {
     e.preventDefault();
     if (!title.trim()) return;
 
+    const parsedTotal = parseInt(total, 10);
+    const safeTotal = Number.isFinite(parsedTotal) && parsedTotal > 0 ? parsedTotal : null;
+
     onAdd({
       id: Date.now(),
       title: title.trim(),
       coverUrl: coverUrl.trim(),
       type,
-      current: 0,
-      total: total ? parseInt(total, 10) : null,
+      // Entries added as already completed start at full progress
+      current: status === 'completed' && safeTotal ? safeTotal : 0,
+      total: safeTotal,
       status,
       alias: alias.trim(),
       rating: 0,
       notes: '',
       createdAt: new Date().toISOString(),
+      ...(anilist ? { anilistId: anilist.id, anilistUrl: anilist.url } : {}),
     });
 
     setAlias('');
@@ -88,18 +113,28 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose }) {
             <WindowFrame title="New Entry">
               <form className="elegant-form" onSubmit={handleSubmit}>
                 <div className="form-group">
-                  <label className="elegant-label">Title</label>
-                  <input
-                    id="entry-title"
-                    className="elegant-input"
-                    type="text"
-                    placeholder="Name of the series..."
+                  <label className="elegant-label" htmlFor="entry-title">Title</label>
+                  <AniListTitleInput
+                    inputId="entry-title"
                     value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    autoComplete="off"
-                    enterKeyHint="done"
+                    onChange={setTitle}
+                    onSelect={handleAniListSelect}
                     autoFocus
                   />
+                  {anilist && (
+                    <span className="anilist-linked">
+                      <a href={anilist.url} target="_blank" rel="noopener noreferrer">Linked to AniList ↗</a>
+                      <button
+                        type="button"
+                        className="anilist-unlink"
+                        onClick={() => setAnilist(null)}
+                        title="Unlink from AniList"
+                        aria-label="Unlink from AniList"
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  )}
                 </div>
 
                 <div className="form-group">

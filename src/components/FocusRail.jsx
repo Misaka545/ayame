@@ -1,6 +1,5 @@
 import * as React from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ChevronLeft, ChevronRight, ArrowUpRight } from "lucide-react";
 import { cn } from "../lib/utils";
 
 /**
@@ -155,25 +154,34 @@ export function FocusRail({
       </div>
 
       {/* Main Stage */}
-      <div className="relative z-10 flex flex-1 flex-col justify-center gap-4 md:justify-between md:gap-0 px-0 md:px-8 py-1 md:py-6">
+      <div className="relative z-10 flex flex-1 flex-col justify-start px-0 md:px-8 pt-4 pb-6 md:py-6 overflow-y-auto overflow-x-hidden">
         
-        {/* Header Area */}
-        <div className="flex justify-between items-center w-full max-w-6xl mx-auto z-30 pointer-events-auto" style={{ padding: '0 1rem' }}>
-          <h2 className="text-xl md:text-2xl font-semibold tracking-wide text-white/90" style={{ fontFamily: 'var(--font-serif)' }}>
-            Next Discoveries
-          </h2>
-          {onShuffle && (
-            <button 
-              onClick={onShuffle} 
-              className="flex items-center justify-center w-10 h-10 rounded-full bg-white/5 hover:bg-white/15 text-white/70 hover:text-white transition backdrop-blur-md border border-white/10"
-              title="Shuffle Recommendations"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"></path>
-              </svg>
-            </button>
-          )}
+        {/* Mobile App Title (Stays at the very top) */}
+        <div className="flex md:hidden items-center gap-2 mb-2 mt-0 z-30 pointer-events-auto" style={{ padding: '0 1rem' }}>
+          <img src="/icon.png" alt="Ayame Logo" style={{ width: '24px', height: '24px', objectFit: 'contain' }} />
+          <h1 className="app-title" style={{ fontSize: '1.2rem', margin: 0 }}>Ayame</h1>
         </div>
+
+        {/* Centered Content Wrapper (Balances the remaining space on mobile, spreads on desktop) */}
+        <div className="flex flex-col flex-1 justify-center md:justify-between gap-4 md:gap-0 mt-4 md:mt-0">
+          
+          {/* Header Area */}
+          <div className="flex justify-between items-center w-full max-w-6xl mx-auto z-30 pointer-events-auto" style={{ padding: '0 1rem' }}>
+            <h2 className="text-xl md:text-2xl font-semibold tracking-wide text-white/90" style={{ fontFamily: 'var(--font-serif)' }}>
+              Next Discoveries
+            </h2>
+            {onShuffle && (
+              <button 
+                onClick={onShuffle} 
+                className="flex items-center justify-center w-10 h-10 rounded-full bg-white/5 hover:bg-white/15 text-white/70 hover:text-white transition backdrop-blur-md border border-white/10"
+                title="Shuffle Recommendations"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"></path>
+                </svg>
+              </button>
+            )}
+          </div>
         {/* DRAGGABLE RAIL CONTAINER */}
         <motion.div
           className="relative mx-auto flex h-[360px] w-full max-w-6xl items-center justify-center perspective-[1200px] cursor-grab active:cursor-grabbing"
@@ -253,17 +261,17 @@ export function FocusRail({
         {/* Info & Controls */}
         <div className="mx-auto mt-2 md:mt-6 flex w-full max-w-4xl flex-col items-center justify-center gap-2 md:gap-4 pointer-events-auto">
           <div className="flex flex-col items-center text-center justify-center h-[100px] md:h-[120px] w-full">
-            <AnimatePresence mode="wait">
+            <AnimatePresence mode="popLayout">
               <motion.div
-                key={activeItem.id}
+                key={active}
                 initial={{ opacity: 0, y: 10, filter: "blur(4px)" }}
                 animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
                 exit={{ opacity: 0, y: -10, filter: "blur(4px)" }}
-                transition={{ duration: 0.3 }}
+                transition={{ duration: 0.2 }}
                 className="space-y-3 flex flex-col items-center"
               >
                 {activeItem.meta && (
-                  <span className="text-xs font-semibold uppercase tracking-widest text-emerald-400">
+                  <span className="text-xs font-semibold uppercase tracking-widest text-pink-400">
                     {activeItem.meta}
                   </span>
                 )}
@@ -290,6 +298,8 @@ export function FocusRail({
               + New Media
             </button>
           </div>
+        </div>
+        {/* End of Centered Content Wrapper */}
         </div>
       </div>
     </div>

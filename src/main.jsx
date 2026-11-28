@@ -9,11 +9,11 @@ createRoot(document.getElementById('root')).render(
   </StrictMode>,
 )
 
-// PWA Service Worker Registration
-if ('serviceWorker' in navigator) {
+// PWA Service Worker Registration (production only, so the dev server is never served stale modules)
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js')
-      .then(reg => console.log('Ayame SW registered'))
+      .then(() => console.log('Ayame SW registered'))
       .catch(err => console.log('Ayame SW registration failed', err));
   });
 }

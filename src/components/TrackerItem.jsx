@@ -4,9 +4,24 @@ import WindowFrame from './WindowFrame';
 import { compressAndEncodeImage } from '../utils/imageCompressor';
 import './TrackerItem.css';
 
+const MEDIA_TYPES = [
+  { value: 'anime', label: 'Anime' },
+  { value: 'manga', label: 'Manga' },
+  { value: 'movie', label: 'Movie' },
+  { value: 'magazine', label: 'Magazine' },
+  { value: 'book', label: 'Book' },
+];
+const READ_TYPES = ['manga', 'magazine', 'book'];
+
 export default function TrackerItem({ item, onUpdate, onDelete }) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [notes, setNotes] = useState(item.notes || '');
+  // Keep local notes in sync when the item changes elsewhere (e.g. another device)
+  const [syncedNotes, setSyncedNotes] = useState(item.notes || '');
+  if ((item.notes || '') !== syncedNotes) {
+    setSyncedNotes(item.notes || '');
+    setNotes(item.notes || '');
+  }
   const [isEditing, setIsEditing] = useState(false);
   const [editTitle, setEditTitle] = useState(item.title);
   const [editAlias, setEditAlias] = useState(item.alias || '');
@@ -16,7 +31,8 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
 
   const progress = item.total ? Math.min((item.current / item.total) * 100, 100) : 0;
   const isCompleted = item.total && item.current >= item.total;
-  const typeLabel = item.type === 'anime' ? 'Anime' : 'Manga';
+  const typeLabel = MEDIA_TYPES.find(t => t.value === item.type)?.label || 'Anime';
+  const isReadType = READ_TYPES.includes(item.type);
   const hasPushedState = useRef(false);
 
   useEffect(() => {
@@ -49,7 +65,7 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
   };
 
   const [isPop, setIsPop] = useState(false);
-  const [isEditingCurrent, setIsEditingCurrent] = useState(false);
+  const [editingCurrentId, setEditingCurrentId] = useState(null); 
   const [editCurrentValue, setEditCurrentValue] = useState(item.current || 0);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
@@ -94,7 +110,7 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
     if (num !== item.current) {
       onUpdate({ ...item, current: num });
     }
-    setIsEditingCurrent(false);
+    setEditingCurrentId(null);
   };
 
   const handleIncrement = (e) => {
@@ -122,20 +138,21 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
   };
 
   const handleSaveNotes = () => {
+    if (notes === (item.notes || '')) return;
     onUpdate({ ...item, notes });
   };
 
-  const handleDelete = () => {
-    setShowDeleteConfirm(true);
-  };
-
   const handleSaveEdit = () => {
+    if (!editTitle.trim()) return;
+    const parsedTotal = parseInt(editTotal, 10);
+    const total = Number.isFinite(parsedTotal) && parsedTotal > 0 ? parsedTotal : null;
     onUpdate({
       ...item,
       title: editTitle.trim(),
       alias: editAlias.trim(),
       type: editType,
-      total: editTotal ? parseInt(editTotal, 10) : null,
+      total,
+      current: total ? Math.min(item.current || 0, total) : item.current,
       coverUrl: editCoverUrl.trim()
     });
     setIsEditing(false);
@@ -160,13 +177,13 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
       setEditCoverUrl(base64Url);
     } catch (err) {
       console.error(err);
-      alert('Failed to process image');
+      alert(err?.message === 'Image is too large even after compression' ? 'This image is too large. Please choose a smaller one.' : 'Failed to process image');
     }
   };
 
   const statusConfig = {
-    watching: { label: item.type === 'manga' ? 'Reading' : 'Watching' },
-    planned: { label: item.type === 'manga' ? 'Plan to Read' : 'Plan to Watch' },
+    watching: { label: isReadType ? 'Reading' : 'Watching' },
+    planned: { label: isReadType ? 'Plan to Read' : 'Plan to Watch' },
     completed: { label: 'Completed' },
     'on-hold': { label: 'On Hold' },
     dropped: { label: 'Dropped' },
@@ -226,19 +243,17 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
         <div className="form-row-split split-mini">
           <div className="form-group">
             <label className="elegant-label">Type</label>
-            <div className="toggle-pill-group">
-              <button
-                className={`toggle-pill ${editType === 'anime' ? 'active' : ''}`}
-                onClick={() => setEditType('anime')}
-              >
-                Anime
-              </button>
-              <button
-                className={`toggle-pill ${editType === 'manga' ? 'active' : ''}`}
-                onClick={() => setEditType('manga')}
-              >
-                Manga
-              </button>
+            <div className="toggle-pill-group" style={{ flexWrap: 'wrap' }}>
+              {MEDIA_TYPES.map((t) => (
+                <button
+                  key={t.value}
+                  type="button"
+                  className={`toggle-pill ${editType === t.value ? 'active' : ''}`}
+                  onClick={() => setEditType(t.value)}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
           </div>
           <div className="form-group">
@@ -259,13 +274,11 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
         </div>
 
         <div className="edit-actions" style={{ paddingTop: '1rem', marginTop: '1rem', borderTop: '1px solid var(--border-light)' }}>
-          <button className="btn-primary mini-btn" onClick={handleSaveEdit}>Save Changes</button>
+          <button className="btn-primary mini-btn" onClick={handleSaveEdit} disabled={!editTitle.trim()}>Save Changes</button>
           <button className="btn-secondary mini-btn" onClick={handleCancelEdit}>Cancel</button>
         </div>
       </div>
   );
-
-  const itemGlowStyle = {};
 
   const renderHeader = (isModal = false) => {
     const ref = isModal ? modalTitleRef : titleRef;
@@ -275,7 +288,7 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
       <div className={`item-main ${isModal ? 'is-modal' : ''}`} onClick={() => { if(!isModal) setIsExpanded(true); }}>
         <div className="item-cover-wrapper">
           {item.coverUrl ? (
-            <img src={item.coverUrl} alt={item.title} className="item-cover-img" />
+            <img src={item.coverUrl} alt={item.title} className="item-cover-img" loading="lazy" decoding="async" />
           ) : (
             <div className="item-cover-fallback heading-serif">{item.title.charAt(0).toUpperCase()}</div>
           )}
@@ -308,7 +321,7 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
 
         <div className="item-controls" onClick={(e) => e.stopPropagation()}>
           <div className="counter-display">
-            {isEditingCurrent ? (
+            {editingCurrentId === (isModal ? 'modal' : 'main') ? (
               <input
                 type="text"
                 inputMode="numeric"
@@ -322,7 +335,7 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
                   if (e.key === 'Enter') handleCurrentSubmit();
                   if (e.key === 'Escape') {
                     setEditCurrentValue(item.current);
-                    setIsEditingCurrent(false);
+                    setEditingCurrentId(null);
                   }
                 }}
                 onClick={(e) => e.stopPropagation()}
@@ -333,7 +346,7 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
                 onClick={(e) => {
                   e.stopPropagation();
                   setEditCurrentValue(item.current);
-                  setIsEditingCurrent(true);
+                  setEditingCurrentId(isModal ? 'modal' : 'main');
                 }}
                 title="Click to edit"
               >
@@ -425,7 +438,26 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
               </div>
 
                 <div className="expanded-footer">
-                  <button className="edit-btn" onClick={() => { setIsExpanded(false); setIsEditing(true); }}>Edit Info</button>
+                  {item.anilistUrl && (
+                    <a
+                      className="anilist-link"
+                      href={item.anilistUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      AniList ↗
+                    </a>
+                  )}
+                  <button className="edit-btn" onClick={() => {
+                    // Start from the latest saved values, not ones captured at mount
+                    setEditTitle(item.title);
+                    setEditAlias(item.alias || '');
+                    setEditType(item.type);
+                    setEditTotal(item.total || '');
+                    setEditCoverUrl(item.coverUrl || '');
+                    setIsExpanded(false);
+                    setIsEditing(true);
+                  }}>Edit Info</button>
                   <button className="delete-btn" onClick={() => setShowDeleteConfirm(true)}>Remove from List</button>
                 </div>
               </div>
