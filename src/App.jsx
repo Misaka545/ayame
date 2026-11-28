@@ -8,10 +8,35 @@ import TrackerItem from './components/TrackerItem';
 import WindowFrame from './components/WindowFrame';
 import SortDropdown from './components/SortDropdown';
 import { FocusRail } from './components/FocusRail';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence, LayoutGroup, MotionConfig } from 'framer-motion';
+import { initSmoothScroll, destroySmoothScroll, scrollToTop, setScrollPausedByView } from './lib/smoothScroll';
 import './App.css';
 
 const VALID_STATUSES = ['watching', 'planned', 'completed', 'on-hold', 'dropped'];
+
+const FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'watching', label: 'Active' },
+  { key: 'completed', label: 'Finished' },
+  { key: 'anime', label: 'Anime' },
+  { key: 'manga', label: 'Manga' },
+  { key: 'movie', label: 'Movie' },
+  { key: 'magazine', label: 'Magazine' },
+  { key: 'book', label: 'Book' },
+];
+
+// Library animation tuning
+const EASE_OUT_EXPO = [0.16, 1, 0.3, 1];
+const LAYOUT_SPRING = { type: 'spring', stiffness: 420, damping: 38, mass: 0.9 };
+const LIST_ITEM_VARIANTS = {
+  // Cards fade in place (no upward slide); cards revealed together are staggered
+  hidden: { opacity: 0 },
+  visible: (index) => ({
+    opacity: 1,
+    transition: { duration: 0.5, ease: EASE_OUT_EXPO, delay: (index % 6) * 0.05 },
+  }),
+  exit: { opacity: 0, scale: 0.92, transition: { duration: 0.2, ease: 'easeIn' } },
+};
 const RECOMMENDATION_COUNT = 10;
 
 function loadTheme() {
@@ -158,19 +183,42 @@ export default function App() {
     setActiveTab('collection');
     setFilter('all');
     setSearch(item.title);
-    window.scrollTo(0, 0);
+    scrollToTop();
   };
 
+  // Lenis smooth scrolling for the whole app (skipped for reduced-motion users)
   useEffect(() => {
-    if (activeTab === 'dashboard') {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
-    return () => {
-      document.body.style.overflow = '';
-    };
+    initSmoothScroll();
+    return destroySmoothScroll;
+  }, []);
+
+  // The dashboard is a fixed-height carousel, so page scrolling is paused there
+  useEffect(() => {
+    setScrollPausedByView(activeTab === 'dashboard');
+    return () => setScrollPausedByView(false);
   }, [activeTab]);
+
+  // Changing filter/sort while scrolled down glides back to the top of the list
+  const scrollListToTopIfNeeded = () => {
+    if (window.scrollY > 120) scrollToTop({ smooth: true });
+  };
+
+  const handleFilterChange = (key, e) => {
+    if (key === filter) return;
+    setFilter(key);
+    scrollListToTopIfNeeded();
+    // Keep the chosen tab centred in the horizontally scrolling strip (mobile)
+    const btn = e?.currentTarget;
+    const strip = btn?.parentElement;
+    if (btn && strip && strip.scrollWidth > strip.clientWidth) {
+      strip.scrollTo({ left: btn.offsetLeft - (strip.clientWidth - btn.offsetWidth) / 2, behavior: 'smooth' });
+    }
+  };
+
+  const handleSortChange = (value) => {
+    setSortBy(value);
+    scrollListToTopIfNeeded();
+  };
 
   const [touchStart, setTouchStart] = useState(null);
   const [touchEnd, setTouchEnd] = useState(null);
@@ -373,6 +421,17 @@ export default function App() {
     e.target.value = null;
   };
 
+  // Number of entries behind each filter tab
+  const filterCounts = useMemo(() => {
+    const counts = { all: items.length };
+    for (const i of items) {
+      if (i.status === 'watching') counts.watching = (counts.watching || 0) + 1;
+      if (i.status === 'completed') counts.completed = (counts.completed || 0) + 1;
+      if (i.type) counts[i.type] = (counts[i.type] || 0) + 1;
+    }
+    return counts;
+  }, [items]);
+
   const displayItems = useMemo(() => {
     let result = [...items];
 
@@ -475,7 +534,7 @@ export default function App() {
 
 
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       {/* Sidebar Overlay - outside .app to avoid transform containing block */}
       {!isMobile && (
         <div 
@@ -497,21 +556,21 @@ export default function App() {
           <div className="sidebar-links">
             <button 
               className={`sidebar-tab ${activeTab === 'dashboard' ? 'active' : ''}`}
-              onClick={() => { window.scrollTo(0, 0); setActiveTab('dashboard'); setIsSidebarOpen(false); }}
+              onClick={() => { scrollToTop(); setActiveTab('dashboard'); setIsSidebarOpen(false); }}
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
               Home
             </button>
             <button 
               className={`sidebar-tab ${activeTab === 'collection' ? 'active' : ''}`}
-              onClick={() => { window.scrollTo(0, 0); setActiveTab('collection'); setIsSidebarOpen(false); }}
+              onClick={() => { scrollToTop(); setActiveTab('collection'); setIsSidebarOpen(false); }}
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
               Library
             </button>
             <button 
               className={`sidebar-tab ${activeTab === 'user' ? 'active' : ''}`}
-              onClick={() => { window.scrollTo(0, 0); setActiveTab('user'); setIsSidebarOpen(false); }}
+              onClick={() => { scrollToTop(); setActiveTab('user'); setIsSidebarOpen(false); }}
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
               Profile
@@ -550,7 +609,7 @@ export default function App() {
             {!isMobile && (
               <button 
                 className="header-profile-btn fade-in" 
-                onClick={() => { window.scrollTo(0, 0); setActiveTab('user'); }}
+                onClick={() => { scrollToTop(); setActiveTab('user'); }}
               >
                 <img src={getAvatarUrl(user)} alt="User" referrerPolicy="no-referrer" />
               </button>
@@ -679,36 +738,62 @@ export default function App() {
                   </div>
                 )}
 
-              <div className="filter-tabs">
-                {[
-                  { key: 'all', label: 'All' },
-                  { key: 'watching', label: 'Active' },
-                  { key: 'completed', label: 'Finished' },
-                  { key: 'anime', label: 'Anime' },
-                  { key: 'manga', label: 'Manga' },
-                  { key: 'movie', label: 'Movie' },
-                  { key: 'magazine', label: 'Magazine' },
-                  { key: 'book', label: 'Book' },
-                ].map((f) => (
-                  <button
-                    key={f.key}
-                    className={`filter-tab ${filter === f.key ? 'active' : ''}`}
-                    onClick={() => setFilter(f.key)}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
+              <LayoutGroup id="library-filters">
+                <motion.div className="filter-tabs" layoutScroll role="tablist" aria-label="Filter collection">
+                  {FILTERS.map((f) => {
+                    const isActive = filter === f.key;
+                    return (
+                      <button
+                        key={f.key}
+                        role="tab"
+                        aria-selected={isActive}
+                        className={`filter-tab ${isActive ? 'active' : ''}`}
+                        onClick={(e) => handleFilterChange(f.key, e)}
+                      >
+                        {isActive && (
+                          <motion.span
+                            layoutId="filter-active-pill"
+                            className="filter-tab-pill"
+                            transition={{ type: 'spring', stiffness: 520, damping: 40 }}
+                          />
+                        )}
+                        <span className="filter-tab-label">{f.label}</span>
+                        {filterCounts[f.key] > 0 && (
+                          <span className="filter-tab-count">{filterCounts[f.key]}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </motion.div>
+              </LayoutGroup>
             </div>
           </div>
 
           {/* List Panel */}
           <div className="content-container">
             <div className="list-header" style={{ padding: '0 0.5rem' }}>
-              <h2 className="list-title heading-serif">Collection</h2>
+              <h2 className="list-title heading-serif">
+                Collection
+                {!loading && (
+                  <span className="list-count-wrap" aria-live="polite">
+                    <AnimatePresence mode="popLayout" initial={false}>
+                      <motion.span
+                        key={displayItems.length}
+                        className="list-count"
+                        initial={{ opacity: 0, y: -10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 10 }}
+                        transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+                      >
+                        {displayItems.length}
+                      </motion.span>
+                    </AnimatePresence>
+                  </span>
+                )}
+              </h2>
               <SortDropdown
                 value={sortBy}
-                onChange={setSortBy}
+                onChange={handleSortChange}
                 options={[
                   { value: 'newest', label: 'Recently Added' },
                   { value: 'updated', label: 'Recently Updated' },
@@ -721,37 +806,65 @@ export default function App() {
             </div>
 
             {/* Items */}
-            <div className="items-list">
+            <div className="items-list" aria-busy={loading}>
               {loading ? (
-                <div className="empty-state shimmer-loading">
-                    <p className="empty-text">Loading secure database...</p>
-                </div>
-              ) : displayItems.length > 0 ? (
-                displayItems.map((item) => (
-                  <motion.div 
-                    key={item.id} 
-                    initial={{ opacity: 0, y: 30, scale: 0.98 }}
-                    whileInView={{ opacity: 1, y: 0, scale: 1 }}
-                    viewport={{ once: true, amount: 0.1 }}
-                    transition={{ duration: 0.5, ease: "easeOut" }}
+                Array.from({ length: 6 }, (_, i) => (
+                  <div
+                    key={i}
+                    className="skeleton-card"
+                    style={{ animationDelay: `${i * 0.08}s` }}
+                    aria-hidden="true"
                   >
-                    <TrackerItem
-                      item={item}
-                      onUpdate={handleUpdate}
-                      onDelete={handleDelete}
-                    />
-                  </motion.div>
+                    <div className="skeleton-cover shimmer-loading" />
+                    <div className="skeleton-lines">
+                      <div className="skeleton-line shimmer-loading" style={{ width: '35%' }} />
+                      <div className="skeleton-line shimmer-loading" style={{ width: '80%', height: '14px' }} />
+                      <div className="skeleton-line shimmer-loading" style={{ width: '55%' }} />
+                    </div>
+                  </div>
                 ))
               ) : (
-                <div className="empty-state">
-                  <h3 className="empty-title heading-serif">No series found</h3>
-                  <p className="empty-text">
-                    {search
-                      ? 'Try adjusting your search or filters.'
-                      : 'Your collection is empty. Switch to Dashboard to add items.'
-                    }
-                  </p>
-                </div>
+                <AnimatePresence mode="popLayout">
+                  {displayItems.length > 0 ? (
+                    displayItems.map((item, index) => (
+                      <motion.div
+                        key={item.id}
+                        className="item-motion"
+                        layout="position"
+                        custom={index}
+                        variants={LIST_ITEM_VARIANTS}
+                        initial="hidden"
+                        whileInView="visible"
+                        exit="exit"
+                        viewport={{ once: true, amount: 0.15 }}
+                        transition={{ layout: LAYOUT_SPRING }}
+                      >
+                        <TrackerItem
+                          item={item}
+                          onUpdate={handleUpdate}
+                          onDelete={handleDelete}
+                        />
+                      </motion.div>
+                    ))
+                  ) : (
+                    <motion.div
+                      key="empty"
+                      className="empty-state"
+                      initial={{ opacity: 0, y: 16, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, transition: { duration: 0.15 } }}
+                      transition={{ duration: 0.45, ease: EASE_OUT_EXPO, delay: 0.1 }}
+                    >
+                      <h3 className="empty-title heading-serif">No series found</h3>
+                      <p className="empty-text">
+                        {search || filter !== 'all'
+                          ? 'Try adjusting your search or filters.'
+                          : 'Your collection is empty. Tap + to add your first entry.'
+                        }
+                      </p>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               )}
             </div>
           </div>
@@ -837,14 +950,14 @@ export default function App() {
       <nav className="mobile-bottom-nav">
         <button 
           className={`bottom-nav-item ${activeTab === 'dashboard' ? 'active' : ''}`}
-          onClick={() => { window.scrollTo(0, 0); setActiveTab('dashboard'); }}
+          onClick={() => { scrollToTop(); setActiveTab('dashboard'); }}
         >
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
           <span>Home</span>
         </button>
         <button 
           className={`bottom-nav-item ${activeTab === 'collection' ? 'active' : ''}`}
-          onClick={() => { window.scrollTo(0, 0); setActiveTab('collection'); }}
+          onClick={() => { scrollToTop(); setActiveTab('collection'); }}
         >
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
           <span>Library</span>
@@ -858,7 +971,7 @@ export default function App() {
         </button>
         <button 
           className={`bottom-nav-item ${activeTab === 'user' ? 'active' : ''}`}
-          onClick={() => { window.scrollTo(0, 0); setActiveTab('user'); }}
+          onClick={() => { scrollToTop(); setActiveTab('user'); }}
         >
           <div className="bottom-nav-avatar">
             <img src={getAvatarUrl(user)} alt="User" referrerPolicy="no-referrer" />
@@ -884,6 +997,6 @@ export default function App() {
         confirmText={confirmConfig.confirmText}
         cancelText={confirmConfig.cancelText}
       />
-    </>
+    </MotionConfig>
   );
 }

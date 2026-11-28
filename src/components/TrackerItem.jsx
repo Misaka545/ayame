@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import WindowFrame from './WindowFrame';
 import { compressAndEncodeImage } from '../utils/imageCompressor';
+import { lockScroll } from '../lib/smoothScroll';
 import './TrackerItem.css';
 
 const MEDIA_TYPES = [
@@ -72,6 +73,7 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
   const titleRef = useRef(null);
   const modalTitleRef = useRef(null);
   const cardRef = useRef(null);
+  // Drives the progress bar "fill-up" the first time the card is on screen
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
@@ -82,11 +84,18 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
           observer.disconnect();
         }
       },
-      { threshold: 0.1, rootMargin: '50px' }
+      { threshold: 0.5 }
     );
     if (cardRef.current) observer.observe(cardRef.current);
     return () => observer.disconnect();
   }, []);
+
+  // Freeze page scrolling behind this card's modals
+  const isAnyModalOpen = isExpanded || isEditing || showDeleteConfirm;
+  useEffect(() => {
+    if (!isAnyModalOpen) return;
+    return lockScroll();
+  }, [isAnyModalOpen]);
   const [isOverflowing, setIsOverflowing] = useState(false);
   const [isModalOverflowing, setIsModalOverflowing] = useState(false);
 
@@ -369,13 +378,13 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
     <>
       <div 
         ref={cardRef}
-        className={`elegant-item scroll-animate ${isVisible ? 'is-visible' : ''} ${isCompleted ? 'completed' : ''}`}
+        className={`elegant-item ${isCompleted ? 'completed' : ''}`}
       >
         {renderHeader(false)}
 
         <div className="progress-container">
           <div className="progress-bar-bg">
-            <div className="progress-bar-fill" style={{ width: `${progress}%` }}></div>
+            <div className="progress-bar-fill" style={{ width: `${isVisible ? progress : 0}%` }}></div>
           </div>
         </div>
       </div>

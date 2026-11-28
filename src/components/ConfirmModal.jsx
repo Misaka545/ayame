@@ -1,8 +1,16 @@
+import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import WindowFrame from './WindowFrame';
+import { lockScroll } from '../lib/smoothScroll';
 import './EntryForm.css';
 
 export default function ConfirmModal({ isOpen, title, message, onConfirm, onCancel, confirmText = 'OK', cancelText = 'Cancel' }) {
+  // Freeze page scrolling behind the dialog
+  useEffect(() => {
+    if (!isOpen) return;
+    return lockScroll();
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   return createPortal(

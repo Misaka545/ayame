@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import WindowFrame from './WindowFrame';
 import AniListTitleInput from './AniListTitleInput';
 import { compressAndEncodeImage } from '../utils/imageCompressor';
+import { lockScroll } from '../lib/smoothScroll';
 import './EntryForm.css';
 export default function EntryForm({ onAdd, prefillData, isOpen, onClose }) {
   const [title, setTitle] = useState('');
@@ -39,6 +40,12 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose }) {
   };
 
   const hasPushedState = useRef(false);
+
+  // Freeze page scrolling behind the modal
+  useEffect(() => {
+    if (!isOpen) return;
+    return lockScroll();
+  }, [isOpen]);
 
   useEffect(() => {
     if (isOpen) {

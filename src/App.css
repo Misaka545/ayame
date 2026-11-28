@@ -183,17 +183,10 @@ input:checked + .slider:before {
   animation: charBounce 2s ease-in-out infinite;
 }
 
-/* ===== SCROLL ANIMATION ===== */
-.scroll-animate {
-  opacity: 0;
-  transform: translateY(30px);
-  transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: opacity, transform;
-}
-
-.scroll-animate.is-visible {
-  opacity: 1;
-  transform: translateY(0);
+/* ===== SMOOTH SCROLL (Lenis) ===== */
+/* Set while a modal is open or on the dashboard: page behind stays put */
+html.scroll-locked {
+  overflow: hidden;
 }
 
 /* ===== COMPACT STATS ROW ===== */
@@ -497,6 +490,7 @@ input:checked + .slider:before {
 }
 
 .filter-tabs {
+  position: relative;
   display: flex;
   gap: 0.5rem;
   overflow-x: auto;
@@ -511,6 +505,11 @@ input:checked + .slider:before {
 }
 
 .filter-tab {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
   flex-shrink: 0;
   padding: 0.6rem 1.25rem;
   background: transparent;
@@ -531,14 +530,47 @@ input:checked + .slider:before {
 }
 
 .filter-tab.active {
-  background: var(--surface-cream);
-  border-color: var(--surface-cream);
+  /* The sliding .filter-tab-pill paints the active background */
+  background: transparent;
+  border-color: transparent;
   color: var(--bg-main);
+}
+
+.filter-tab-pill {
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--surface-cream);
+}
+
+.filter-tab-label {
+  position: relative;
+}
+
+.filter-tab-count {
+  min-width: 1.35rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: var(--radius-pill);
+  background: var(--bg-input);
+  color: var(--text-muted);
+  font-size: 0.7rem;
   font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  transition: var(--transition-smooth);
+}
+
+.filter-tab.active .filter-tab-count {
+  background: color-mix(in srgb, var(--bg-main) 22%, transparent);
+  color: var(--bg-main);
 }
 
 /* ===== ITEMS LIST ===== */
 .items-list {
+  /* positioned so AnimatePresence "popLayout" exits stay in place */
+  position: relative;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
   gap: 1rem;
@@ -553,8 +585,77 @@ input:checked + .slider:before {
 }
 
 .list-title {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
   font-size: clamp(1.1rem, 3.5vw, 1.4rem);
   color: var(--surface-cream);
+}
+
+.list-count-wrap {
+  position: relative;
+  display: inline-flex;
+  overflow: hidden;
+}
+
+.list-count {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.item-motion {
+  min-width: 0;
+}
+
+/* Loading skeletons shaped like tracker cards */
+.skeleton-card {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 1.25rem 1.5rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  opacity: 0;
+  animation: skeletonIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.skeleton-cover {
+  width: 56px;
+  height: 78px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+}
+
+.skeleton-lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.skeleton-line {
+  height: 10px;
+  border-radius: var(--radius-pill);
+}
+
+@keyframes skeletonIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-card {
+    animation: none;
+    opacity: 1;
+  }
 }
 
 .sort-select {
