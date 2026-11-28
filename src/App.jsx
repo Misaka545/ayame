@@ -16,8 +16,9 @@ import { requestPersistentStorage } from './lib/db';
 import { initSmoothScroll, destroySmoothScroll, scrollToTop, setScrollPausedByView } from './lib/smoothScroll';
 import './App.css';
 
-// Profile is visited rarely, so it's split into its own chunk.
+// Profile and Stats are visited less often, so each is split into its own chunk.
 const ProfileView = lazy(() => import('./views/ProfileView'));
+const StatsView = lazy(() => import('./views/StatsView'));
 
 const DEFAULT_LIBRARY_VIEW = { filter: 'all', search: '', sortBy: 'newest' };
 
@@ -108,6 +109,12 @@ export default function App() {
             onDelete={deleteItem}
             onAdd={openAddModal}
           />
+        )}
+
+        {activeTab === 'stats' && (
+          <Suspense fallback={null}>
+            <StatsView items={items} history={history} />
+          </Suspense>
         )}
 
         {activeTab === 'user' && (

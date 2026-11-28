@@ -1,8 +1,9 @@
-import { CloseIcon, HomeIcon, ListIcon, MenuIcon, PlusIcon, UserIcon } from '../icons';
+import { ChartIcon, CloseIcon, HomeIcon, ListIcon, MenuIcon, PlusIcon, UserIcon } from '../icons';
 
 const TABS = [
   { key: 'dashboard', label: 'Home', Icon: HomeIcon },
   { key: 'collection', label: 'Library', Icon: ListIcon },
+  { key: 'stats', label: 'Stats', Icon: ChartIcon },
   { key: 'user', label: 'Profile', Icon: UserIcon },
 ];
 
@@ -61,7 +62,7 @@ export function AppHeader({ onOpenMenu, onNavigate }) {
   );
 }
 
-// Phone bottom tab bar with an Add button between Library and Profile.
+// Phone bottom tab bar with an Add button in the middle.
 export function MobileNav({ activeTab, onNavigate, onAdd }) {
   const tab = (key) => TABS.find((t) => t.key === key);
   const navButton = ({ key, label, Icon }) => (
@@ -83,6 +84,7 @@ export function MobileNav({ activeTab, onNavigate, onAdd }) {
         <PlusIcon />
         <span>Add</span>
       </button>
+      {navButton(tab('stats'))}
       {navButton(tab('user'))}
     </nav>
   );
