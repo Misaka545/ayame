@@ -12,16 +12,14 @@ import { collectTags } from '../lib/tags';
 import { scrollToTop } from '../lib/smoothScroll';
 import './LibraryView.css';
 
-// Animation tuning
+// Reordering: cards glide to their new place with one eased tween (no
+// spring wobble); cards leaving/arriving fade and scale a touch.
 const EASE_OUT_EXPO = [0.16, 1, 0.3, 1];
-const LAYOUT_SPRING = { type: 'spring', stiffness: 420, damping: 38, mass: 0.9 };
-const LIST_ITEM_VARIANTS = {
-  hidden: { opacity: 0 },
-  visible: (index) => ({
-    opacity: 1,
-    transition: { duration: 0.45, ease: EASE_OUT_EXPO, delay: (index % 6) * 0.04 },
-  }),
-  exit: { opacity: 0, transition: { duration: 0.15, ease: 'easeIn' } },
+const MOVE = { duration: 0.42, ease: [0.22, 1, 0.36, 1] };
+const CARD_MOTION = {
+  initial: { opacity: 0, scale: 0.96 },
+  animate: { opacity: 1, scale: 1, transition: { duration: 0.28, ease: 'easeOut', delay: 0.06 } },
+  exit: { opacity: 0, scale: 0.96, transition: { duration: 0.16, ease: 'easeIn' } },
 };
 
 const FilterIcon = () => (
@@ -36,9 +34,10 @@ const SortIcon = () => (
   </svg>
 );
 
-// Changing filter/sort while scrolled down glides back to the top of the list
+// Changing filter/sort while scrolled down jumps back to the top first, so the
+// scroll and the card animation don't fight each other.
 function scrollListToTopIfNeeded() {
-  if (window.scrollY > 120) scrollToTop({ smooth: true });
+  if (window.scrollY > 120) scrollToTop({ smooth: false });
 }
 
 /**
@@ -211,20 +210,15 @@ export default function LibraryView({ items, loading, view, onViewChange, isMobi
               </div>
             ))
           ) : (
-            <AnimatePresence mode="popLayout">
+            <AnimatePresence mode="popLayout" initial={false}>
               {displayItems.length > 0 ? (
-                displayItems.map((item, index) => (
+                displayItems.map((item) => (
                   <motion.div
                     key={item.id}
                     className="item-motion"
-                    layout="position"
-                    custom={index}
-                    variants={LIST_ITEM_VARIANTS}
-                    initial="hidden"
-                    whileInView="visible"
-                    exit="exit"
-                    viewport={{ once: true, amount: 0.15 }}
-                    transition={{ layout: LAYOUT_SPRING }}
+                    layout
+                    {...CARD_MOTION}
+                    transition={{ layout: MOVE }}
                   >
                     <TrackerItem item={item} onUpdate={onUpdate} onDelete={onDelete} tagSuggestions={tagSuggestions} />
                   </motion.div>

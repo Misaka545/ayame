@@ -6,6 +6,7 @@ import { useItemHistory } from '../hooks/useHistory';
 import { formatRelativeTime } from '../lib/history';
 import { normalizeTags } from '../lib/tags';
 import { openExternal } from '../lib/platform';
+import { useCoverColor } from '../lib/coverColor';
 import { CloseIcon } from './icons';
 import TagInput from './TagInput';
 import './EntryForm.css'; // shared form fields and chips
@@ -63,12 +64,24 @@ function Cover({ item, className }) {
   );
 }
 
+// Drawn rather than typed: text "−"/"+" sit off-centre in most fonts
+const StepGlyph = ({ plus = false }) => (
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+    <line x1="2.5" y1="7" x2="11.5" y2="7" />
+    {plus && <line x1="7" y1="2.5" x2="7" y2="11.5" />}
+  </svg>
+);
+
 function Stepper({ item, onStep, large = false }) {
   const atMax = item.total && item.current >= item.total;
   return (
     <div className={`stepper ${large ? 'stepper-large' : ''}`} onClick={(e) => e.stopPropagation()}>
-      <button type="button" onClick={() => onStep(-1)} disabled={item.current <= 0} aria-label="One less">−</button>
-      <button type="button" onClick={() => onStep(1)} disabled={atMax} aria-label="One more">+</button>
+      <button type="button" onClick={() => onStep(-1)} disabled={item.current <= 0} aria-label="One less">
+        <StepGlyph />
+      </button>
+      <button type="button" onClick={() => onStep(1)} disabled={atMax} aria-label="One more">
+        <StepGlyph plus />
+      </button>
     </div>
   );
 }
@@ -172,10 +185,6 @@ export default function TrackerItem({ item, onUpdate, onDelete, tagSuggestions =
           {/* Whatever doesn't fit is clipped here, so cards never grow */}
           <div className="lib-card-extra">
             {item.alias && <p className="lib-card-alias" title={item.alias}>{item.alias}</p>}
-            <p className="lib-card-info">
-              {item.total > item.current && <span>{item.total - item.current} {unitShort || unitLong} left</span>}
-              {item.updatedAt && <span>Updated {formatRelativeTime(item.updatedAt)}</span>}
-            </p>
             {item.tags?.length > 0 && (
               <ul className="lib-card-tags" aria-label="Tags">
                 {item.tags.slice(0, 3).map((t) => <li key={t}>{t}</li>)}
@@ -260,6 +269,7 @@ function DetailPanel({ item, status, isRead, typeLabel, unitLong, progress, onUp
   const [editingCount, setEditingCount] = useState(false);
   const [countDraft, setCountDraft] = useState(String(item.current));
   const activity = useItemHistory(item.id, true);
+  const coverRgb = useCoverColor(item.coverUrl);
 
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && !e.defaultPrevented && onClose();
@@ -283,170 +293,202 @@ function DetailPanel({ item, status, isRead, typeLabel, unitLong, progress, onUp
   };
 
   const remaining = item.total ? Math.max(0, item.total - item.current) : null;
-  const facts = [
+  const details = [
+    ['Type', typeLabel],
+    ['Total', item.total ? `${item.total} ${unitLong}` : 'Unknown'],
     ['Added', formatDate(item.createdAt)],
     ['Started', formatDate(item.startedAt)],
     ['Finished', formatDate(item.completedAt)],
     ['Last updated', item.updatedAt ? formatRelativeTime(item.updatedAt) : null],
   ].filter(([, v]) => v);
 
+  // Header tint taken from the cover; neutral when there is no cover
+  const heroStyle = coverRgb ? { '--cover-rgb': coverRgb.join(', ') } : undefined;
+
   return (
     <>
-      <header className="detail-hero">
-        {item.coverUrl && <div className="detail-hero-bg" style={{ backgroundImage: `url("${item.coverUrl}")` }} aria-hidden="true" />}
-        <button type="button" className="detail-close" onClick={onClose} aria-label="Close">
-          <CloseIcon size={18} />
-        </button>
-        <div className="detail-hero-inner">
-          <Cover item={item} className="detail-cover" />
-          <div className="detail-heading">
-            <div className={`lib-card-meta status-${status}`}>
-              <span className="status-label"><span className="status-dot" />{statusLabel(status, isRead)}</span>
-              <span className="meta-sep" aria-hidden="true">·</span>
-              <span>{typeLabel}</span>
-            </div>
-            <h2 className="detail-title" id={`detail-title-${item.id}`}>{item.title}</h2>
-            {item.alias && <p className="detail-alias">{item.alias}</p>}
-            {item.tags?.length > 0 && (
-              <ul className="lib-card-tags detail-tags" aria-label="Tags">
-                {item.tags.map((t) => <li key={t}>#{t}</li>)}
-              </ul>
-            )}
-          </div>
-        </div>
-      </header>
+      <button type="button" className="detail-close" onClick={onClose} aria-label="Close">
+        <CloseIcon size={18} />
+      </button>
 
-      <div className="detail-body">
-        <section className="detail-progress" aria-label="Progress">
-          <div className="detail-progress-top">
-            <div className="detail-count">
-              {editingCount ? (
-                <input
-                  className="detail-count-input"
-                  inputMode="numeric"
-                  autoFocus
-                  value={countDraft}
-                  onChange={(e) => setCountDraft(e.target.value.replace(/[^0-9]/g, ''))}
-                  onBlur={commitCount}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') commitCount();
-                    if (e.key === 'Escape') {
-                      e.preventDefault();
-                      setEditingCount(false);
-                    }
-                  }}
-                  aria-label="Progress"
-                />
-              ) : (
-                <button
-                  type="button"
-                  className="detail-count-value"
-                  onClick={() => {
-                    setCountDraft(String(item.current));
-                    setEditingCount(true);
-                  }}
-                  title="Type a number"
-                >
-                  {item.current}
-                </button>
-              )}
-              <span className="detail-count-total">/ {item.total || '?'} {unitLong}</span>
-            </div>
-            <Stepper item={item} onStep={onStep} large />
-          </div>
-          <div className="progress-track progress-track-large" aria-hidden="true">
-            <span style={{ width: `${progress}%` }} />
-          </div>
-          <p className="detail-progress-note">
-            {item.total
-              ? remaining === 0
-                ? 'All done'
-                : `${Math.round(progress)}% · ${remaining} ${unitLong} to go`
-              : 'Total unknown — set it in Edit details'}
-          </p>
-        </section>
-
-        <section className="detail-section">
-          <h3 className="detail-label">Status</h3>
-          <div className="detail-status" role="radiogroup" aria-label="Status">
-            {STATUS_ORDER.map((key) => (
-              <button
-                key={key}
-                type="button"
-                role="radio"
-                aria-checked={status === key}
-                className={`detail-status-btn status-${key} ${status === key ? 'active' : ''}`}
-                onClick={() => onUpdate({ ...item, status: key })}
-              >
-                <span className="status-dot" />
-                {statusLabel(key, isRead)}
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <section className="detail-section">
-          <h3 className="detail-label">Your rating</h3>
-          <div className="detail-rating" role="radiogroup" aria-label="Rating">
-            {[1, 2, 3, 4, 5].map((n) => (
-              <button
-                key={n}
-                type="button"
-                role="radio"
-                aria-checked={item.rating === n}
-                aria-label={`${n} star${n > 1 ? 's' : ''}`}
-                className={n <= item.rating ? 'on' : ''}
-                onClick={() => onUpdate({ ...item, rating: item.rating === n ? 0 : n })}
-              >
-                <Star size={22} filled={n <= item.rating} />
-              </button>
-            ))}
-            <span className="detail-rating-text">{item.rating ? `${item.rating} / 5` : 'Not rated'}</span>
-          </div>
-        </section>
-
-        <section className="detail-section">
-          <h3 className="detail-label">
-            Notes
-            {notesState === 'saved' && <span className="detail-saved">Saved</span>}
-          </h3>
-          <textarea
-            className="elegant-textarea"
-            placeholder="Thoughts, where you left off, favourite moments…"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            onBlur={saveNotes}
-            rows={3}
-          />
-        </section>
-
-        {activity.length > 0 && (
-          <section className="detail-section">
-            <h3 className="detail-label">Recent activity</h3>
-            <ul className="detail-activity">
-              {activity.slice(0, 5).map((r) => (
-                <li key={r.id}>
-                  <span className="detail-activity-change">
-                    {r.to > r.from ? '+' : '−'}{Math.abs(r.to - r.from)}
-                  </span>
-                  <span className="detail-activity-range">{r.from} → {r.to}</span>
-                  <span className="detail-activity-time">{formatRelativeTime(r.at)}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {facts.length > 0 && (
-          <dl className="detail-facts">
-            {facts.map(([k, v]) => (
-              <div key={k}>
-                <dt>{k}</dt>
-                <dd>{v}</dd>
+      <div className="media-scroll">
+        <header className={`media-hero ${coverRgb ? 'has-tint' : ''}`} style={heroStyle}>
+          <div className="media-hero-inner">
+            <Cover item={item} className="media-cover" />
+            <div className="media-heading">
+              <div className="media-chips">
+                <span className="media-chip">{typeLabel}</span>
+                <span className={`media-chip status-${status}`}>
+                  <span className="status-dot" />
+                  {statusLabel(status, isRead)}
+                </span>
               </div>
-            ))}
-          </dl>
-        )}
+              <h2 className="detail-title media-title" id={`detail-title-${item.id}`}>{item.title}</h2>
+              {item.alias && <p className="media-alias">{item.alias}</p>}
+              <dl className="media-quick">
+                <div>
+                  <dt>Progress</dt>
+                  <dd>{item.current}<span> / {item.total || '?'}</span></dd>
+                </div>
+                <div>
+                  <dt>Rating</dt>
+                  <dd>{item.rating ? <>{item.rating}<span> / 5</span></> : '—'}</dd>
+                </div>
+                {item.createdAt && (
+                  <div>
+                    <dt>Added</dt>
+                    <dd>{formatDate(item.createdAt)}</dd>
+                  </div>
+                )}
+              </dl>
+            </div>
+          </div>
+        </header>
+
+        <div className="media-body">
+          <div className="media-main">
+            <section className="detail-progress" aria-label="Progress">
+              <div className="detail-progress-top">
+                <div className="detail-count">
+                  {editingCount ? (
+                    <input
+                      className="detail-count-input"
+                      inputMode="numeric"
+                      autoFocus
+                      value={countDraft}
+                      onChange={(e) => setCountDraft(e.target.value.replace(/[^0-9]/g, ''))}
+                      onBlur={commitCount}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') commitCount();
+                        if (e.key === 'Escape') {
+                          e.preventDefault();
+                          setEditingCount(false);
+                        }
+                      }}
+                      aria-label="Progress"
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className="detail-count-value"
+                      onClick={() => {
+                        setCountDraft(String(item.current));
+                        setEditingCount(true);
+                      }}
+                      title="Type a number"
+                    >
+                      {item.current}
+                    </button>
+                  )}
+                  <span className="detail-count-total">/ {item.total || '?'} {unitLong}</span>
+                </div>
+                <Stepper item={item} onStep={onStep} large />
+              </div>
+              <div className="progress-track progress-track-large" aria-hidden="true">
+                <span style={{ width: `${progress}%` }} />
+              </div>
+              <p className="detail-progress-note">
+                {item.total
+                  ? remaining === 0
+                    ? 'All done'
+                    : `${Math.round(progress)}% · ${remaining} ${unitLong} to go`
+                  : 'Total unknown — set it in Edit details'}
+              </p>
+            </section>
+
+            <section className="detail-section">
+              <h3 className="detail-label">Status</h3>
+              <div className="detail-status" role="radiogroup" aria-label="Status">
+                {STATUS_ORDER.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="radio"
+                    aria-checked={status === key}
+                    className={`detail-status-btn status-${key} ${status === key ? 'active' : ''}`}
+                    onClick={() => onUpdate({ ...item, status: key })}
+                  >
+                    <span className="status-dot" />
+                    {statusLabel(key, isRead)}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="detail-section">
+              <h3 className="detail-label">Your rating</h3>
+              <div className="detail-rating" role="radiogroup" aria-label="Rating">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    role="radio"
+                    aria-checked={item.rating === n}
+                    aria-label={`${n} star${n > 1 ? 's' : ''}`}
+                    className={n <= item.rating ? 'on' : ''}
+                    onClick={() => onUpdate({ ...item, rating: item.rating === n ? 0 : n })}
+                  >
+                    <Star size={22} filled={n <= item.rating} />
+                  </button>
+                ))}
+                <span className="detail-rating-text">{item.rating ? `${item.rating} / 5` : 'Not rated'}</span>
+              </div>
+            </section>
+
+            <section className="detail-section">
+              <h3 className="detail-label">
+                Notes
+                {notesState === 'saved' && <span className="detail-saved">Saved</span>}
+              </h3>
+              <textarea
+                className="elegant-textarea"
+                placeholder="Thoughts, where you left off, favourite moments…"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                onBlur={saveNotes}
+                rows={4}
+              />
+            </section>
+          </div>
+
+          <aside className="media-side">
+            <section className="media-panel">
+              <h3 className="detail-label">Details</h3>
+              <dl className="media-details">
+                {details.map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              {item.tags?.length > 0 && (
+                <ul className="lib-card-tags media-tags" aria-label="Tags">
+                  {item.tags.map((t) => <li key={t}>{t}</li>)}
+                </ul>
+              )}
+            </section>
+
+            <section className="media-panel">
+              <h3 className="detail-label">Recent activity</h3>
+              {activity.length > 0 ? (
+                <ul className="detail-activity">
+                  {activity.slice(0, 6).map((r) => (
+                    <li key={r.id}>
+                      <span className="detail-activity-change">
+                        {r.to > r.from ? '+' : '−'}{Math.abs(r.to - r.from)}
+                      </span>
+                      <span className="detail-activity-range">{r.from} → {r.to}</span>
+                      <span className="detail-activity-time">{formatRelativeTime(r.at)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="media-empty">Progress you log shows up here.</p>
+              )}
+            </section>
+          </aside>
+        </div>
       </div>
 
       <footer className="detail-footer">

@@ -274,7 +274,7 @@ export function FocusRail({
                 className="flex flex-col items-center gap-2 w-full"
               >
                 {activeItem.meta && (
-                  <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[color:var(--text-muted)]">
+                  <span className="text-xs font-semibold uppercase tracking-widest text-pink-500">
                     {activeItem.meta}
                   </span>
                 )}

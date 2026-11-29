@@ -9,12 +9,14 @@
   font-family: inherit;
 }
 
-.library-header {
+/* .content-container (App.css, loaded later) resets padding, hence the
+   doubled class */
+.library-header.content-container {
   display: flex;
   align-items: center;
   gap: 0.65rem;
-  padding-top: 1.75rem;
-  padding-bottom: 0.25rem;
+  padding-top: 2.5rem;
+  padding-bottom: 0.9rem;
 }
 
 .library-subtitle {
@@ -591,8 +593,9 @@
 
 /* ---- phones ---- */
 @media (max-width: 768px) {
-  .library-header {
-    padding-top: 1.25rem;
+  .library-header.content-container {
+    padding-top: 1.75rem;
+    padding-bottom: 0.6rem;
   }
 
   .library-toolbar {
