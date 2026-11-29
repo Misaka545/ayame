@@ -345,6 +345,11 @@
   overscroll-behavior: contain;
 }
 
+/* track stops short of the rounded corners */
+.media-scroll::-webkit-scrollbar-track {
+  margin: 14px 0;
+}
+
 /* ---- header, tinted with the cover's colour ---- */
 .media-hero {
   --tint: var(--bg-card);
@@ -504,7 +509,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 260px;
   gap: 1.5rem;
-  padding: 0.5rem 2rem 2rem;
+  padding: 0.5rem 2rem 2.25rem;
 }
 
 .media-main {
@@ -817,7 +822,33 @@
   flex: 1;
 }
 
+/* header actions */
+.media-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+}
+
+.media-actions .detail-btn {
+  background: color-mix(in srgb, var(--bg-main) 55%, transparent);
+  backdrop-filter: blur(6px);
+}
+
+.media-actions .detail-btn.primary {
+  background: var(--surface-cream);
+}
+
+.media-actions .detail-btn.danger {
+  border-color: var(--border-light);
+}
+
 .detail-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
   height: 38px;
   padding: 0 1rem;
   background: transparent;
@@ -847,6 +878,11 @@
 .detail-btn.primary:hover:not(:disabled) {
   background: var(--surface-cream-dim);
   border-color: var(--surface-cream-dim);
+}
+
+.detail-btn.icon {
+  width: 38px;
+  padding: 0;
 }
 
 .detail-btn.danger {

@@ -7,6 +7,7 @@ import { formatRelativeTime } from '../lib/history';
 import { normalizeTags } from '../lib/tags';
 import { openExternal } from '../lib/platform';
 import { useCoverColor } from '../lib/coverColor';
+import { ExternalLink, Pencil, Trash2 } from 'lucide-react';
 import { CloseIcon } from './icons';
 import TagInput from './TagInput';
 import './EntryForm.css'; // shared form fields and chips
@@ -341,6 +342,28 @@ function DetailPanel({ item, status, isRead, typeLabel, unitLong, progress, onUp
                   </div>
                 )}
               </dl>
+              {/* Actions live with the title, so there's no detached footer */}
+              <div className="media-actions">
+                <button type="button" className="detail-btn primary" onClick={onEdit}>
+                  <Pencil size={15} strokeWidth={2} aria-hidden="true" />
+                  Edit details
+                </button>
+                {item.anilistUrl && (
+                  <button type="button" className="detail-btn" onClick={() => openExternal(item.anilistUrl)}>
+                    <ExternalLink size={15} strokeWidth={2} aria-hidden="true" />
+                    AniList
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="detail-btn icon danger"
+                  onClick={onDelete}
+                  aria-label="Remove from library"
+                  title="Remove from library"
+                >
+                  <Trash2 size={16} strokeWidth={2} aria-hidden="true" />
+                </button>
+              </div>
             </div>
           </div>
         </header>
@@ -491,16 +514,6 @@ function DetailPanel({ item, status, isRead, typeLabel, unitLong, progress, onUp
         </div>
       </div>
 
-      <footer className="detail-footer">
-        <button type="button" className="detail-btn danger" onClick={onDelete}>Remove</button>
-        <div className="detail-footer-spacer" />
-        {item.anilistUrl && (
-          <button type="button" className="detail-btn" onClick={() => openExternal(item.anilistUrl)}>
-            AniList ↗
-          </button>
-        )}
-        <button type="button" className="detail-btn primary" onClick={onEdit}>Edit details</button>
-      </footer>
     </>
   );
 }
