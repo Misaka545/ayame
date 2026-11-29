@@ -23,8 +23,8 @@ A personal anime, manga, movie and book tracker built with React. Everything run
 
 Your library is only saved on the device and browser you use it in.
 
-- **Back up regularly:** Profile → *Export Data* downloads a JSON file. Use *Import Data* to restore it or to move your library to another device.
-- **Protect it from cleanup:** Profile → *Protect* asks the browser not to clear the data when disk space is low. Installed apps usually get this automatically.
+- **Back up regularly:** Settings → Backup → *Export* downloads a JSON file. Use *Restore from backup* to restore it or to move your library to another device.
+- **Protect it from cleanup:** Settings → Storage → *Protect* asks the browser not to clear the data when disk space is low. Installed apps usually get this automatically.
 - **Moving from the old cloud version:** open the old (Firebase) version, export your data from Profile, then import that file here.
 
 Only the AniList features use the internet: search sends the title you type, the AniList import sends the username, and the MyAnimeList import (optionally) sends the list's MyAnimeList ids to look up covers. Nothing else leaves your device.
@@ -33,7 +33,7 @@ Only the AniList features use the internet: search sends the title you type, the
 
 The `desktop/` folder wraps the web app in a native Windows window with [Wails](https://wails.io) (Go + the system WebView2), and adds a small sync server for the local network.
 
-- **Pair a device:** on the computer open Profile → Devices & Sync and turn on *Phone sync*. On the other device (phone app or browser), paste the pairing code (or scan the QR code once the Android app supports it).
+- **Pair a device:** on the computer open Settings → Devices & Sync and turn on *Phone sync*. On the other device (phone app or browser), paste the pairing code (or scan the QR code once the Android app supports it).
 - **What syncs:** entries, progress history and deletions, both ways. When the same entry was changed on both devices, the most recent change wins.
 - **Privacy:** data only travels inside your network, over plain HTTP, and is accepted only with the pairing token. *Make a new pairing code* revokes old pairings. Windows asks once whether Ayame may use private networks — allow it.
 
@@ -98,7 +98,7 @@ src/
     smoothScroll.js       Lenis setup and scroll locking
     sync.js               Device identity, merge-based sync protocol, pairing codes
     platform.js           Desktop bridge and HTTP transport for syncing
-  views/                  Dashboard, Library, Stats and Profile tabs
+  views/                  Dashboard, Library, Stats and Settings tabs
   components/             Cards, forms, carousel, toasts, navigation, icons
   utils/imageCompressor.js  Client-side cover compression
 desktop/                  Wails app: window, LAN sync server (Go), icons

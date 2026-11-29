@@ -19,8 +19,8 @@ import { collectTags, normalizeTags } from './lib/tags';
 import { initSmoothScroll, destroySmoothScroll, scrollToTop, setScrollPausedByView } from './lib/smoothScroll';
 import './App.css';
 
-// Profile and Stats are visited less often, so each is split into its own chunk.
-const ProfileView = lazy(() => import('./views/ProfileView'));
+// Settings and Stats are visited less often, so each is split into its own chunk.
+const SettingsView = lazy(() => import('./views/SettingsView'));
 const StatsView = lazy(() => import('./views/StatsView'));
 
 const VIEW_STORAGE_KEY = 'ayame-library-view';
@@ -49,7 +49,7 @@ export default function App() {
   const { items, loading, addItem, updateItem, deleteItem, importItems } = useItems({ alert, toast });
   const history = useHistory();
   const { syncState, syncNow } = useSync({ showToast: toast.show });
-  const { theme, toggleTheme } = useTheme();
+  const { theme, setTheme } = useTheme();
   const isMobile = useIsMobile();
 
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -145,13 +145,13 @@ export default function App() {
           </Suspense>
         )}
 
-        {activeTab === 'user' && (
+        {activeTab === 'settings' && (
           <Suspense fallback={null}>
-            <ProfileView
+            <SettingsView
               items={items}
               history={history}
               theme={theme}
-              onToggleTheme={toggleTheme}
+              onSetTheme={setTheme}
               importItems={importItems}
               confirm={confirm}
               alert={alert}

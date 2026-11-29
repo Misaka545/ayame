@@ -126,7 +126,7 @@ function HostPanel({ confirm }) {
             {qr?.code === code && <img className="sync-qr" src={qr.url} alt="Pairing QR code" />}
             <div className="sync-pairing-info">
               <p className="setting-desc">
-                In Ayame on your phone, open <strong>Profile → Devices &amp; Sync</strong> and scan this code, or paste the text below. Both devices must be on the same Wi-Fi.
+                In Ayame on your phone, open <strong>Settings → Devices &amp; Sync</strong> and scan this code, or paste the text below. Both devices must be on the same Wi-Fi.
               </p>
               <div className="sync-code">
                 <code>{code}</code>
@@ -218,7 +218,7 @@ function ClientPanel({ syncState, onSyncNow, onPaired }) {
     return (
       <form className="sync-connect" onSubmit={connect}>
         <p className="setting-desc">
-          On your computer, open Ayame → <strong>Profile → Devices &amp; Sync</strong>, turn on phone sync, then paste the code shown there.
+          On your computer, open Ayame → <strong>Settings → Devices &amp; Sync</strong>, turn on phone sync, then paste the code shown there.
         </p>
         <input
           className="elegant-input"
@@ -231,7 +231,7 @@ function ClientPanel({ syncState, onSyncNow, onPaired }) {
           aria-label="Pairing code"
         />
         {error && <p className="sync-error">{error}</p>}
-        <button type="submit" className="setting-action-btn" disabled={busy || !codeText.trim()}>
+        <button type="submit" className="settings-btn settings-btn-primary sync-connect-btn" disabled={busy || !codeText.trim()}>
           {busy ? 'Connecting…' : 'Connect'}
         </button>
       </form>
@@ -251,25 +251,27 @@ function ClientPanel({ syncState, onSyncNow, onPaired }) {
                 : `${paired.host}:${paired.port}`}
           </span>
         </div>
-        <button className="setting-action-btn" style={{ width: 'auto' }} onClick={onSyncNow} disabled={syncState.running}>
+        <button className="settings-btn" onClick={onSyncNow} disabled={syncState.running}>
           Sync now
         </button>
       </div>
       {syncState.error && <p className="sync-error">{syncState.error}</p>}
-      <button
-        className="sync-link-btn"
-        onClick={async () => {
-          await clearPairedHost();
-          setPaired(null);
-        }}
-      >
-        Disconnect from this computer
-      </button>
+      <div>
+        <button
+          className="sync-link-btn"
+          onClick={async () => {
+            await clearPairedHost();
+            setPaired(null);
+          }}
+        >
+          Disconnect from this computer
+        </button>
+      </div>
     </>
   );
 }
 
-/** Profile → Devices & Sync */
+/** Settings → Devices & Sync */
 export default function SyncPanel({ confirm, syncState, onSyncNow, onPaired }) {
   const [device, setDevice] = useState(null);
   useEffect(() => {
@@ -278,7 +280,6 @@ export default function SyncPanel({ confirm, syncState, onSyncNow, onPaired }) {
 
   return (
     <>
-      <h3 className="settings-heading">Devices &amp; Sync</h3>
       <DeviceName device={device} onChange={setDevice} />
       {isDesktopApp() ? (
         <HostPanel confirm={confirm} />

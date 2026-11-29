@@ -1,10 +1,10 @@
-import { ChartIcon, CloseIcon, HomeIcon, ListIcon, MenuIcon, PlusIcon, UserIcon } from '../icons';
+import { ChartIcon, CloseIcon, HomeIcon, ListIcon, MenuIcon, PlusIcon, SettingsIcon } from '../icons';
 
 const TABS = [
   { key: 'dashboard', label: 'Home', Icon: HomeIcon },
   { key: 'collection', label: 'Library', Icon: ListIcon },
   { key: 'stats', label: 'Stats', Icon: ChartIcon },
-  { key: 'user', label: 'Profile', Icon: UserIcon },
+  { key: 'settings', label: 'Settings', Icon: SettingsIcon },
 ];
 
 // Desktop slide-in menu plus its dimmed backdrop.
@@ -40,7 +40,7 @@ export function Sidebar({ isOpen, activeTab, onNavigate, onClose }) {
   );
 }
 
-// Desktop top bar: menu button, logo, shortcut to Profile.
+// Desktop top bar: menu button, logo, shortcut to Settings.
 export function AppHeader({ onOpenMenu, onNavigate }) {
   return (
     <header className="app-header">
@@ -54,8 +54,8 @@ export function AppHeader({ onOpenMenu, onNavigate }) {
             <h1 className="app-title">Ayame</h1>
           </div>
         </div>
-        <button className="header-profile-btn header-profile-icon fade-in" onClick={() => onNavigate('user')} aria-label="Profile">
-          <UserIcon size={20} />
+        <button className="header-settings-btn fade-in" onClick={() => onNavigate('settings')} aria-label="Settings" title="Settings">
+          <SettingsIcon size={19} />
         </button>
       </div>
     </header>
@@ -85,7 +85,7 @@ export function MobileNav({ activeTab, onNavigate, onAdd }) {
         <span>Add</span>
       </button>
       {navButton(tab('stats'))}
-      {navButton(tab('user'))}
+      {navButton(tab('settings'))}
     </nav>
   );
 }
