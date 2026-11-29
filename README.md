@@ -17,6 +17,7 @@ A personal anime, manga, movie and book tracker built with React. Everything run
 - Export/import the whole library as a JSON backup file
 - Import your list from MyAnimeList (XML export, .xml or .xml.gz) or AniList (public lists by username), with a preview and duplicate handling
 - Dark and light theme
+- Windows desktop app (Wails, ~13 MB) that phones on the same Wi-Fi can sync with — no cloud, no account
 
 ## Your data
 
@@ -28,9 +29,28 @@ Your library is only saved on the device and browser you use it in.
 
 Only the AniList features use the internet: search sends the title you type, the AniList import sends the username, and the MyAnimeList import (optionally) sends the list's MyAnimeList ids to look up covers. Nothing else leaves your device.
 
+## Desktop app & Wi-Fi sync
+
+The `desktop/` folder wraps the web app in a native Windows window with [Wails](https://wails.io) (Go + the system WebView2), and adds a small sync server for the local network.
+
+- **Pair a device:** on the computer open Profile → Devices & Sync and turn on *Phone sync*. On the other device (phone app or browser), paste the pairing code (or scan the QR code once the Android app supports it).
+- **What syncs:** entries, progress history and deletions, both ways. When the same entry was changed on both devices, the most recent change wins.
+- **Privacy:** data only travels inside your network, over plain HTTP, and is accepted only with the pairing token. *Make a new pairing code* revokes old pairings. Windows asks once whether Ayame may use private networks — allow it.
+
+Build it (needs Go 1.23+ and the Wails CLI v2):
+
+```bash
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+npm run desktop:dev     # live-reloading desktop window
+npm run desktop:build   # desktop/build/bin/Ayame.exe
+```
+
+The desktop library lives in `%APPDATA%\Ayame`.
+
 ## Tech Stack
 
 - React 19 + Vite 8
+- Wails v2 (Go) for the Windows app and its LAN sync server
 - IndexedDB (no backend)
 - framer-motion, Lenis, Tailwind CSS (utility classes) + vanilla CSS
 - AniList GraphQL API for search
@@ -76,9 +96,12 @@ src/
     anilist.js            AniList search and import queries
     importers.js          MyAnimeList/AniList parsing and merge planning
     smoothScroll.js       Lenis setup and scroll locking
+    sync.js               Device identity, merge-based sync protocol, pairing codes
+    platform.js           Desktop bridge and HTTP transport for syncing
   views/                  Dashboard, Library, Stats and Profile tabs
   components/             Cards, forms, carousel, toasts, navigation, icons
   utils/imageCompressor.js  Client-side cover compression
+desktop/                  Wails app: window, LAN sync server (Go), icons
 public/
   sw.js                   Service worker (offline app shell)
   manifest.webmanifest    PWA manifest

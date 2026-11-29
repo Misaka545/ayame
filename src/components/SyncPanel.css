@@ -1,0 +1,164 @@
+.sync-name-input {
+  width: 11rem;
+  max-width: 50%;
+  padding: 0.45rem 0.7rem;
+  background: var(--bg-input);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  outline: none;
+}
+
+.sync-name-input:focus {
+  border-color: var(--surface-cream);
+}
+
+.sync-pairing {
+  display: flex;
+  gap: 1.25rem;
+  align-items: flex-start;
+  margin: 0.5rem 0 1rem;
+}
+
+.sync-qr {
+  width: 176px;
+  height: 176px;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  /* QR codes need a light background to scan reliably, even in dark mode */
+  background: #fff;
+  padding: 6px;
+  box-sizing: border-box;
+  image-rendering: pixelated;
+}
+
+.sync-pairing-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.sync-code {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.45rem 0.45rem 0.7rem;
+  background: var(--bg-input);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+}
+
+.sync-code code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+  font-size: 0.78rem;
+}
+
+.sync-small-btn {
+  flex-shrink: 0;
+  padding: 0.3rem 0.7rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-pill);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.sync-small-btn:hover {
+  border-color: var(--border-focus);
+}
+
+.sync-address {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.sync-address select {
+  padding: 0.3rem 0.5rem;
+  background: var(--bg-input);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+}
+
+.sync-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.sync-link-btn {
+  align-self: flex-start;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.sync-link-btn:hover {
+  color: var(--text-primary);
+}
+
+.sync-error {
+  margin: 0.25rem 0 0.5rem;
+  color: #c96b6b;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.sync-peers ul {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.sync-peers li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.85rem;
+}
+
+.sync-peer-name {
+  color: var(--text-primary);
+}
+
+.sync-peer-time {
+  flex: 1;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.sync-connect {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+@media (max-width: 560px) {
+  .sync-pairing {
+    flex-direction: column;
+    align-items: center;
+  }
+}

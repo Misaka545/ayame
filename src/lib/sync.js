@@ -157,3 +157,32 @@ export function decodePairing(text) {
   if (!m) return null;
   return { host: m[1], port: Number(m[2]), token: m[3] };
 }
+
+// ---- the computer this device syncs with (client side) ----
+
+const HOST_KEY = 'syncHost';
+
+/** { host, port, token, peerId?, name? } or undefined */
+export function getPairedHost() {
+  return getMeta(HOST_KEY);
+}
+
+export function savePairedHost(pairing) {
+  return setMeta(HOST_KEY, pairing);
+}
+
+export function clearPairedHost() {
+  return setMeta(HOST_KEY, undefined);
+}
+
+/**
+ * Sync with the paired computer using `makeTransport(pairing)`. Pass a
+ * `pairing` to try a new code first; it is only saved if the sync succeeds.
+ */
+export async function syncWithPairedHost(makeTransport, pairing) {
+  const target = pairing || (await getPairedHost());
+  if (!target) throw new Error('This device is not paired with a computer yet.');
+  const result = await syncWithHost(makeTransport(target), { hostId: target.peerId });
+  await savePairedHost({ host: target.host, port: target.port, token: target.token, peerId: result.peer.id, name: result.peer.name });
+  return result;
+}

@@ -10,6 +10,7 @@ import { useConfirm } from './hooks/useConfirm';
 import { useItems } from './hooks/useItems';
 import { useHistory } from './hooks/useHistory';
 import { useToasts } from './hooks/useToasts';
+import { useSync } from './hooks/useSync';
 import { useTheme } from './hooks/useTheme';
 import { useEdgeSwipe, useIsMobile } from './hooks/useLayout';
 import { requestPersistentStorage } from './lib/db';
@@ -47,6 +48,7 @@ export default function App() {
   const toast = useToasts();
   const { items, loading, addItem, updateItem, deleteItem, importItems } = useItems({ alert, toast });
   const history = useHistory();
+  const { syncState, syncNow } = useSync({ showToast: toast.show });
   const { theme, toggleTheme } = useTheme();
   const isMobile = useIsMobile();
 
@@ -153,6 +155,8 @@ export default function App() {
               importItems={importItems}
               confirm={confirm}
               alert={alert}
+              syncState={syncState}
+              onSyncNow={() => syncNow()}
             />
           </Suspense>
         )}

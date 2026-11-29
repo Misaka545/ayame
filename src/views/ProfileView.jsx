@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import WindowFrame from '../components/WindowFrame';
 import ImportDialog from '../components/ImportDialog';
+import SyncPanel from '../components/SyncPanel';
 import { DownloadIcon, UploadIcon } from '../components/icons';
 import { sanitizeImportedItem } from '../lib/items';
 import { getStorageInfo, requestPersistentStorage } from '../lib/db';
@@ -26,7 +27,7 @@ function formatBytes(bytes) {
 }
 
 // Profile tab: local library info, theme, backup export/import.
-export default function ProfileView({ items, history, theme, onToggleTheme, importItems, confirm, alert }) {
+export default function ProfileView({ items, history, theme, onToggleTheme, importItems, confirm, alert, syncState, onSyncNow }) {
   const fileInputRef = useRef(null);
   const [storage, setStorage] = useState(null);
   const [importSource, setImportSource] = useState(null); // 'mal' | 'anilist' | null
@@ -134,6 +135,8 @@ export default function ProfileView({ items, history, theme, onToggleTheme, impo
                 <button className="setting-action-btn" style={{ width: 'auto' }} onClick={handlePersist}>Protect</button>
               )}
             </div>
+
+            <SyncPanel confirm={confirm} syncState={syncState} onSyncNow={onSyncNow} onPaired={onSyncNow} />
 
             <h3 className="settings-heading">Backup</h3>
             <p className="setting-desc" style={{ marginBottom: '0.75rem' }}>

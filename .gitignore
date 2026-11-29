@@ -41,3 +41,10 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 *.log
+
+# Desktop (Wails) build output
+desktop/frontend/
+desktop/build/bin/
+
+# Wails frontend-install cache
+package.json.md5
