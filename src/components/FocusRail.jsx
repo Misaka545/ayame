@@ -39,7 +39,6 @@ export function FocusRail({
   autoPlay = false,
   interval = 4000,
   className,
-  onAddClick,
   onShuffle,
   onItemClick,
 }) {
@@ -293,14 +292,6 @@ export function FocusRail({
             </AnimatePresence>
           </div>
 
-          <div className="flex items-center justify-center pb-4 md:pb-0">
-            <button
-              onClick={() => onAddClick && onAddClick(activeItem)}
-              className="flex items-center justify-center rounded-full bg-[color:var(--surface-cream)] px-8 py-2.5 text-sm font-semibold text-[color:var(--bg-main)] transition-transform hover:scale-105 active:scale-95"
-            >
-              + New Media
-            </button>
-          </div>
         </div>
         {/* End of Centered Content Wrapper */}
         </div>

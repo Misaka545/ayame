@@ -43,24 +43,89 @@ function useTooltip() {
 
 // ---- building blocks ----
 
-function StatTile({ label, value, sub }) {
+const TileIcon = ({ children }) => (
+  <span className="bento-icon" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      {children}
+    </svg>
+  </span>
+);
+
+const ICONS = {
+  play: <polygon points="6 4 20 12 6 20 6 4" />,
+  book: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /></>,
+  flame: <path d="M12 2c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2-4.6.3 1.6 1.2 2.6 2.4 3C11 8 11.5 5 12 2z" />,
+  star: <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26" />,
+};
+
+// A single-number tile: icon, label, headline value, one line of context
+function KpiTile({ area, icon, label, value, sub }) {
   return (
-    <div className="stat-tile">
-      <span className="stat-label">{label}</span>
-      <span className="stat-value">{value}</span>
-      {sub && <span className="stat-sub">{sub}</span>}
-    </div>
+    <section className={`bento-tile bento-kpi area-${area}`}>
+      <div className="bento-kpi-top">
+        <TileIcon>{ICONS[icon]}</TileIcon>
+        <span className="bento-label">{label}</span>
+      </div>
+      <span className="bento-value">{value}</span>
+      {sub && <span className="bento-sub">{sub}</span>}
+    </section>
   );
 }
 
-function Card({ title, note, children }) {
+function Card({ area, title, note, children }) {
   return (
-    <section className="stats-card">
+    <section className={`bento-tile stats-card area-${area}`}>
       <header className="stats-card-header">
         <h3 className="stats-card-title">{title}</h3>
         {note && <span className="stats-card-note">{note}</span>}
       </header>
       {children}
+    </section>
+  );
+}
+
+// Hero tile: library size plus one segmented bar of how it splits by status.
+// Segments keep a 2px gap; the legend names every status with its count, so
+// identity never rests on colour alone.
+function LibraryHero({ summary, byStatus, tooltip }) {
+  const total = byStatus.reduce((a, r) => a + r.value, 0);
+  const shown = byStatus.filter((r) => r.value > 0);
+  const pct = (v) => (total ? Math.round((v / total) * 100) : 0);
+  const inProgress = byStatus.find((r) => r.key === 'watching')?.value || 0;
+
+  return (
+    <section className="bento-tile bento-hero area-hero">
+      <span className="bento-label">Your library</span>
+      <div className="bento-hero-number">
+        <span className="bento-hero-value">{NUMBER_FMT.format(summary.entries)}</span>
+        <span className="bento-hero-unit">entr{summary.entries === 1 ? 'y' : 'ies'}</span>
+      </div>
+      <p className="bento-sub">
+        {summary.completed} completed · {inProgress} in progress
+      </p>
+
+      <div className="status-stack" role="img" aria-label={shown.map((r) => `${r.label} ${r.value}`).join(', ')}>
+        {shown.map((r) => (
+          <span
+            key={r.key}
+            className={`status-seg status-${r.key}`}
+            style={{ flexGrow: r.value }}
+            {...tooltip.bind(<><strong>{r.label}</strong><span>{r.value} · {pct(r.value)}%</span></>)}
+            tabIndex={-1}
+          />
+        ))}
+      </div>
+
+      <ul className="status-legend">
+        {byStatus.map((r) => (
+          <li key={r.key} className={`status-${r.key} ${r.value ? '' : 'is-zero'}`}>
+            <span className="status-dot" />
+            <span className="status-legend-label">{r.label}</span>
+            <span className="status-legend-value">{r.value}</span>
+            <span className="status-legend-pct">{pct(r.value)}%</span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -211,7 +276,7 @@ export default function StatsView({ items, history }) {
 
   const summary = useMemo(() => summarize(items), [items]);
   const streak = useMemo(() => streakSummary(history), [history]);
-  const grid = useMemo(() => activityGrid(history, 26), [history]);
+  const grid = useMemo(() => activityGrid(history, 40), [history]);
   const monthly = useMemo(() => completionsByMonth(items, 12), [items]);
   const byStatus = useMemo(() => countBy(items, STATUS_ORDER, 'status'), [items]);
   const byType = useMemo(() => countBy(items, TYPE_ORDER, 'type').filter((r) => r.value > 0), [items]);
@@ -239,42 +304,47 @@ export default function StatsView({ items, history }) {
     <div className="fade-in content-container stats-view">
       <h2 className="stats-heading heading-serif">Stats</h2>
 
-      <div className="stat-tiles">
-        <StatTile label="Entries" value={NUMBER_FMT.format(summary.entries)} sub={`${summary.completed} completed`} />
-        <StatTile label="Episodes watched" value={NUMBER_FMT.format(summary.episodes)} sub="anime" />
-        <StatTile label="Chapters read" value={NUMBER_FMT.format(summary.chapters)} sub="manga" />
-        <StatTile
+      <div className="bento">
+        <LibraryHero summary={summary} byStatus={byStatus} tooltip={tooltip} />
+
+        <KpiTile area="ep" icon="play" label="Episodes watched" value={NUMBER_FMT.format(summary.episodes)} sub="across anime" />
+        <KpiTile area="ch" icon="book" label="Chapters read" value={NUMBER_FMT.format(summary.chapters)} sub="across manga" />
+        <KpiTile
+          area="streak"
+          icon="flame"
           label="Current streak"
           value={`${streak.count} day${streak.count === 1 ? '' : 's'}`}
-          sub={`Longest: ${streak.longest} day${streak.longest === 1 ? '' : 's'}`}
+          sub={`Longest ${streak.longest} day${streak.longest === 1 ? '' : 's'}`}
         />
-      </div>
+        <KpiTile
+          area="avg"
+          icon="star"
+          label="Average rating"
+          value={summary.averageRating ? summary.averageRating.toFixed(1) : '—'}
+          sub={summary.ratedCount ? `${summary.ratedCount} of ${summary.entries} rated` : 'Nothing rated yet'}
+        />
 
-      <Card title="Activity" note="Last 26 weeks · from logged progress">
-        <ActivityHeatmap grid={grid} tooltip={tooltip} />
-      </Card>
-
-      <Card
-        title="Completed per month"
-        note={monthlyTotal === 0 ? 'Completion dates are recorded from now on' : `${monthlyTotal} in the last 12 months`}
-      >
-        <MonthlyChart data={monthly} tooltip={tooltip} />
-      </Card>
-
-      <div className="stats-columns">
-        <Card title="By status">
-          <BarList rows={byStatus} total={items.length} tooltip={tooltip} />
+        <Card area="act" title="Activity" note={`Last ${grid.columns.length} weeks · from logged progress`}>
+          <ActivityHeatmap grid={grid} tooltip={tooltip} />
         </Card>
-        <Card title="By type">
+
+        <Card
+          area="month"
+          title="Completed per month"
+          note={monthlyTotal === 0 ? 'Recorded from now on' : `${monthlyTotal} in 12 months`}
+        >
+          <MonthlyChart data={monthly} tooltip={tooltip} />
+        </Card>
+
+        <Card area="type" title="By type">
           <BarList rows={byType} total={items.length} tooltip={tooltip} />
         </Card>
-        <Card
-          title="Ratings"
-          note={summary.averageRating ? `Average ${summary.averageRating.toFixed(1)} ★ · ${summary.ratedCount} rated` : 'No ratings yet'}
-        >
+
+        <Card area="rate" title="Ratings" note={summary.ratedCount ? `${summary.ratedCount} rated` : 'No ratings yet'}>
           <BarList rows={ratings} total={items.length} tooltip={tooltip} />
         </Card>
-        <Card title="Top tags" note={topTags.length ? `${collectTags(items).length} tags in use` : null}>
+
+        <Card area="tags" title="Top tags" note={topTags.length ? `${collectTags(items).length} in use` : null}>
           {topTags.length > 0 ? (
             <BarList rows={topTags} total={items.length} tooltip={tooltip} />
           ) : (

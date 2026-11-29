@@ -1,20 +1,3 @@
-/* ===== STATUS COLOURS (muted, readable in both themes) ===== */
-:root {
-  --st-watching: #2f8a5b;
-  --st-planned: #4f6f9c;
-  --st-completed: #6b5e4b;
-  --st-on-hold: #a5731d;
-  --st-dropped: #b04a4a;
-}
-
-[data-theme='dark'] {
-  --st-watching: #6cc495;
-  --st-planned: #8fa9d4;
-  --st-completed: #d8c8ad;
-  --st-on-hold: #dcac5c;
-  --st-dropped: #db8080;
-}
-
 .status-watching { --st: var(--st-watching); }
 .status-planned { --st: var(--st-planned); }
 .status-completed { --st: var(--st-completed); }
@@ -29,25 +12,30 @@
   background: var(--st, var(--text-muted));
 }
 
+/* the dot carries the colour; the words stay in text colour */
 .status-label {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  color: var(--st, var(--text-secondary));
+  color: var(--text-secondary);
   font-weight: 600;
 }
 
 /* ===== LIBRARY CARD ===== */
+/* Fixed height with fixed slots: long titles, aliases or many tags are
+   clipped inside the card instead of stretching it (and its grid row). */
 .lib-card {
   position: relative;
   display: flex;
-  gap: 1rem;
-  min-height: 150px;
-  padding: 0.9rem;
+  gap: 14px;
+  height: 156px;
+  padding: 12px 14px 12px 12px;
   box-sizing: border-box;
+  overflow: hidden;
   background: var(--bg-card);
   border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
+  border-radius: 16px;
+  font-family: var(--font-display);
   cursor: pointer;
   transition: border-color 0.2s, background-color 0.2s, box-shadow 0.2s;
   outline: none;
@@ -55,7 +43,7 @@
 
 .lib-card:hover {
   border-color: var(--border-focus);
-  background: var(--bg-card-hover);
+  box-shadow: 0 10px 28px -18px rgba(0, 0, 0, 0.55);
 }
 
 .lib-card:focus-visible {
@@ -66,13 +54,21 @@
 .lib-card-cover {
   position: relative;
   flex-shrink: 0;
-  width: 88px;
-  aspect-ratio: 5 / 7;
-  align-self: flex-start;
+  width: 94px;
+  height: 100%;
   overflow: hidden;
   border-radius: 10px;
   background: var(--bg-input);
-  box-shadow: 0 6px 16px -8px rgba(0, 0, 0, 0.5);
+}
+
+/* hairline inside the cover so light artwork keeps an edge */
+.lib-card-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  pointer-events: none;
 }
 
 .lib-card-cover img,
@@ -97,9 +93,10 @@
 .lib-card-body {
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  row-gap: 5px;
 }
 
 .lib-card-meta {
@@ -110,7 +107,6 @@
   color: var(--text-muted);
   font-size: 0.72rem;
   font-weight: 500;
-  letter-spacing: 0.01em;
   white-space: nowrap;
 }
 
@@ -123,18 +119,23 @@
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
-  color: #d9a441;
+  color: var(--text-secondary);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
+.lib-card-rating svg {
+  color: #e0a526;
+}
+
 .lib-card-title {
-  margin: 0.1rem 0 0;
+  margin: 0;
   color: var(--text-primary);
-  font-family: var(--font-serif);
-  font-size: 1.05rem;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  font-weight: 650;
   line-height: 1.3;
+  letter-spacing: -0.01em;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -142,11 +143,19 @@
   overflow-wrap: anywhere;
 }
 
+.lib-card-extra {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
 .lib-card-alias {
   margin: 0;
+  flex-shrink: 0;
   color: var(--text-muted);
-  font-size: 0.78rem;
-  font-style: italic;
+  font-size: 0.76rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -154,38 +163,39 @@
 
 .lib-card-tags {
   list-style: none;
-  margin: 0.15rem 0 0;
+  margin: 0;
   padding: 0;
+  flex-shrink: 0;
   display: flex;
-  gap: 0.3rem;
+  gap: 4px;
   overflow: hidden;
   flex-wrap: nowrap;
 }
 
 .lib-card-tags li {
   flex-shrink: 0;
-  max-width: 9rem;
-  padding: 0.12rem 0.5rem;
-  border-radius: var(--radius-pill);
-  background: var(--bg-input);
+  max-width: 8.5rem;
+  padding: 2px 8px;
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
   color: var(--text-secondary);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
+  font-weight: 500;
+  line-height: 1.5;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .lib-card-tags li.more {
+  border-style: dashed;
   color: var(--text-muted);
 }
 
-/* progress sits on the card's bottom edge so every card lines up */
 .lib-card-progress {
-  margin-top: auto;
-  padding-top: 0.6rem;
   display: flex;
   align-items: flex-end;
-  gap: 0.75rem;
+  gap: 12px;
 }
 
 .lib-card-progress-text {
@@ -193,13 +203,21 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 6px;
+}
+
+.progress-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 
 .progress-count {
-  color: var(--text-secondary);
-  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-size: 0.76rem;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .progress-count strong {
@@ -208,8 +226,15 @@
   font-weight: 700;
 }
 
-.progress-unit {
+.progress-total {
+  color: var(--text-secondary);
+}
+
+.progress-pct {
   color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .progress-track {
@@ -295,6 +320,7 @@
 
 .entry-detail {
   position: relative;
+  font-family: var(--font-display);
   width: 100%;
   max-width: 640px;
   max-height: calc(100vh - var(--titlebar-h) - 3rem);
@@ -367,6 +393,9 @@
 .detail-title {
   margin: 0;
   color: var(--text-primary);
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.015em;
   font-size: clamp(1.3rem, 3.5vw, 1.65rem);
   line-height: 1.25;
   overflow-wrap: anywhere;
@@ -453,7 +482,7 @@
 .detail-count-value,
 .detail-count-input {
   color: var(--text-primary);
-  font-family: var(--font-serif);
+  font-family: var(--font-display);
   font-size: 2.2rem;
   font-weight: 600;
   line-height: 1;
@@ -515,7 +544,7 @@
 }
 
 .detail-saved {
-  color: var(--st-watching);
+  color: var(--text-secondary);
   letter-spacing: 0;
   text-transform: none;
   font-weight: 500;
@@ -814,13 +843,13 @@
 /* ===== PHONES ===== */
 @media (max-width: 600px) {
   .lib-card {
-    gap: 0.85rem;
-    min-height: 136px;
-    padding: 0.8rem;
+    gap: 12px;
+    height: 146px;
+    padding: 10px 12px 10px 10px;
   }
 
   .lib-card-cover {
-    width: 76px;
+    width: 86px;
   }
 
   .stepper button {

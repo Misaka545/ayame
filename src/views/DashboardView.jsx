@@ -24,7 +24,6 @@ export default function DashboardView({ items, loading, onAdd, onOpenItem }) {
       <section className="discovery-section" style={{ flex: 1, margin: 0, overflow: 'hidden' }}>
         <FocusRail
           items={focusRailItems}
-          onAddClick={onAdd}
           onItemClick={onOpenItem}
           onShuffle={() => setShuffleSeed(Math.floor(Math.random() * 1e9))}
           className="!h-full"

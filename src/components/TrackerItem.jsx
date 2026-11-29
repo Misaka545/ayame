@@ -168,22 +168,28 @@ export default function TrackerItem({ item, onUpdate, onDelete, tagSuggestions =
           </div>
 
           <h3 className="lib-card-title" title={item.title}>{item.title}</h3>
-          {item.alias && <p className="lib-card-alias" title={item.alias}>{item.alias}</p>}
 
-          {item.tags?.length > 0 && (
-            <ul className="lib-card-tags" aria-label="Tags">
-              {item.tags.slice(0, 3).map((t) => <li key={t}>#{t}</li>)}
-              {item.tags.length > 3 && <li className="more">+{item.tags.length - 3}</li>}
-            </ul>
-          )}
+          {/* Whatever doesn't fit is clipped here, so cards never grow */}
+          <div className="lib-card-extra">
+            {item.alias && <p className="lib-card-alias" title={item.alias}>{item.alias}</p>}
+            {item.tags?.length > 0 && (
+              <ul className="lib-card-tags" aria-label="Tags">
+                {item.tags.slice(0, 3).map((t) => <li key={t}>{t}</li>)}
+                {item.tags.length > 3 && <li className="more">+{item.tags.length - 3}</li>}
+              </ul>
+            )}
+          </div>
 
           <div className="lib-card-progress">
             <div className="lib-card-progress-text">
-              <span className="progress-count">
-                <strong>{item.current}</strong>
-                <span className="progress-total"> / {item.total || '?'}</span>
-                {unitShort && <span className="progress-unit"> {unitShort}</span>}
-              </span>
+              <div className="progress-line">
+                <span className="progress-count">
+                  <strong>{item.current}</strong>
+                  <span className="progress-total"> / {item.total || '?'}</span>
+                  {unitShort && <span className="progress-unit"> {unitShort}</span>}
+                </span>
+                {item.total > 0 && <span className="progress-pct">{Math.round(progress)}%</span>}
+              </div>
               <div className="progress-track" aria-hidden="true">
                 <span style={{ width: `${isVisible ? progress : 0}%` }} />
               </div>
@@ -295,7 +301,7 @@ function DetailPanel({ item, status, isRead, typeLabel, unitLong, progress, onUp
               <span className="meta-sep" aria-hidden="true">·</span>
               <span>{typeLabel}</span>
             </div>
-            <h2 className="detail-title heading-serif" id={`detail-title-${item.id}`}>{item.title}</h2>
+            <h2 className="detail-title" id={`detail-title-${item.id}`}>{item.title}</h2>
             {item.alias && <p className="detail-alias">{item.alias}</p>}
             {item.tags?.length > 0 && (
               <ul className="lib-card-tags detail-tags" aria-label="Tags">
@@ -500,7 +506,7 @@ function EditPanel({ item, tagSuggestions, onCancel, onSave }) {
   return (
     <>
       <header className="edit-header">
-        <h2 className="detail-title heading-serif" id={`detail-title-${item.id}`}>Edit details</h2>
+        <h2 className="detail-title" id={`detail-title-${item.id}`}>Edit details</h2>
         <button type="button" className="detail-close static" onClick={onCancel} aria-label="Back to details">
           <CloseIcon size={18} />
         </button>
