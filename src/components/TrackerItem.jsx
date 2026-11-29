@@ -308,12 +308,14 @@ function DetailPanel({ item, status, isRead, typeLabel, unitLong, progress, onUp
 
   return (
     <>
+      {/* Tint sits behind the scroller, so the scrollbar lies on it too */}
+      <div className={`media-backdrop ${coverRgb ? 'has-tint' : ''}`} style={heroStyle} aria-hidden="true" />
       <button type="button" className="detail-close" onClick={onClose} aria-label="Close">
         <CloseIcon size={18} />
       </button>
 
       <div className="media-scroll">
-        <header className={`media-hero ${coverRgb ? 'has-tint' : ''}`} style={heroStyle}>
+        <header className="media-hero">
           <div className="media-hero-inner">
             <Cover item={item} className="media-cover" />
             <div className="media-heading">

@@ -4,6 +4,7 @@ import EntryForm from './components/EntryForm';
 import ConfirmModal from './components/ConfirmModal';
 import Toaster from './components/Toaster';
 import { MobileNav, Sidebar, TitleBar } from './components/layout/Navigation';
+import WindowScrollbar from './components/layout/WindowScrollbar';
 import DashboardView from './views/DashboardView';
 import LibraryView from './views/LibraryView';
 import { useConfirm } from './hooks/useConfirm';
@@ -104,6 +105,7 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       {desktopApp && <TitleBar />}
+      {desktopApp && <WindowScrollbar />}
 
       {!isMobile && (
         <Sidebar

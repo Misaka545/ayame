@@ -671,6 +671,46 @@ html.scroll-locked {
   color: #fff;
 }
 
+/* ===== WINDOW SCROLLBAR (desktop app) ===== */
+.window-scrollbar {
+  position: fixed;
+  top: calc(var(--titlebar-h) + 4px);
+  bottom: 4px;
+  right: 2px;
+  z-index: 9000; /* above the page, below modal overlays */
+  width: 10px;
+  opacity: 0.6;
+  transition: opacity 0.25s;
+}
+
+.window-scrollbar:hover,
+.window-scrollbar.is-active {
+  opacity: 1;
+}
+
+/* keep its size while hidden, so it can measure itself */
+.window-scrollbar.is-hidden {
+  visibility: hidden;
+}
+
+.window-scrollbar-thumb {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  width: 4px;
+  border-radius: 4px;
+  background: var(--scroll-thumb);
+  transition: width 0.15s, background-color 0.15s;
+  will-change: transform;
+  touch-action: none;
+}
+
+.window-scrollbar:hover .window-scrollbar-thumb {
+  width: 6px;
+  right: 2px;
+  background: var(--scroll-thumb-hover);
+}
+
 /* ===== SIDEBAR (desktop / tablet) ===== */
 .app.with-sidebar {
   margin-left: var(--sidebar-w);

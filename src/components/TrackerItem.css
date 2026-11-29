@@ -339,32 +339,52 @@
 
 /* the whole page scrolls (header included); the footer stays put */
 .media-scroll {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-/* track stops short of the rounded corners */
+/* only the bottom corner needs room; the top sits on the tint */
 .media-scroll::-webkit-scrollbar-track {
-  margin: 14px 0;
+  margin: 6px 0 14px;
 }
 
-/* ---- header, tinted with the cover's colour ---- */
-.media-hero {
+.media-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-primary) 22%, transparent);
+  background-clip: padding-box;
+}
+
+.media-scroll::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-primary) 40%, transparent);
+  background-clip: padding-box;
+}
+
+/* ---- cover-colour tint, behind header and scrollbar alike ---- */
+.media-backdrop {
   --tint: var(--bg-card);
-  position: relative;
-  padding: 2rem 2rem 1.75rem;
-  background: linear-gradient(180deg, var(--tint) 0%, color-mix(in srgb, var(--tint) 45%, var(--bg-main)) 55%, var(--bg-main) 100%);
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 420px;
+  pointer-events: none;
+  background: linear-gradient(180deg, var(--tint) 0%, color-mix(in srgb, var(--tint) 45%, var(--bg-main)) 50%, var(--bg-main) 100%);
   transition: background 0.4s ease;
 }
 
-.media-hero.has-tint {
+.media-backdrop.has-tint {
   --tint: color-mix(in srgb, rgb(var(--cover-rgb)) 42%, var(--bg-main));
 }
 
-[data-theme='light'] .media-hero.has-tint {
+[data-theme='light'] .media-backdrop.has-tint {
   --tint: color-mix(in srgb, rgb(var(--cover-rgb)) 28%, var(--bg-main));
+}
+
+.media-hero {
+  position: relative;
+  padding: 2rem 2rem 1.75rem;
 }
 
 .media-hero-inner {

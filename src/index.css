@@ -166,9 +166,14 @@ div, section, input, button, select, span, p, h1, h2, h3, h4, textarea {
   border-width: 3px;
 }
 
-/* keep the window's scrollbar out from under the desktop title bar */
-html::-webkit-scrollbar-track {
-  margin-top: var(--titlebar-h);
+/* Desktop app: the native page scrollbar would run up beside the custom
+   title bar, so it's hidden and <WindowScrollbar> draws one below it. */
+html.desktop-app {
+  scrollbar-width: none;
+}
+
+html.desktop-app::-webkit-scrollbar {
+  display: none;
 }
 
 @supports not selector(::-webkit-scrollbar) {
