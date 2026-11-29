@@ -34,7 +34,7 @@ function loadLibraryView() {
     const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
     return {
       ...DEFAULT_LIBRARY_VIEW,
-      statuses: list(saved.statuses),
+      statuses: list(saved.statuses).slice(0, 1), // status is a single tab
       types: list(saved.types),
       tags: normalizeTags(saved.tags),
       sortBy: typeof saved.sortBy === 'string' ? saved.sortBy : DEFAULT_LIBRARY_VIEW.sortBy,
@@ -131,7 +131,6 @@ export default function App() {
             isMobile={isMobile}
             onUpdate={updateItem}
             onDelete={deleteItem}
-            onAdd={openAddModal}
             tagSuggestions={tagSuggestions}
           />
         )}
