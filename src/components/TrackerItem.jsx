@@ -172,6 +172,10 @@ export default function TrackerItem({ item, onUpdate, onDelete, tagSuggestions =
           {/* Whatever doesn't fit is clipped here, so cards never grow */}
           <div className="lib-card-extra">
             {item.alias && <p className="lib-card-alias" title={item.alias}>{item.alias}</p>}
+            <p className="lib-card-info">
+              {item.total > item.current && <span>{item.total - item.current} {unitShort || unitLong} left</span>}
+              {item.updatedAt && <span>Updated {formatRelativeTime(item.updatedAt)}</span>}
+            </p>
             {item.tags?.length > 0 && (
               <ul className="lib-card-tags" aria-label="Tags">
                 {item.tags.slice(0, 3).map((t) => <li key={t}>{t}</li>)}

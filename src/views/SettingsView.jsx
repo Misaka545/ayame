@@ -228,7 +228,7 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
   return (
     <div className="fade-in content-container settings-view">
       <header className="settings-header">
-        <h2 className="settings-heading heading-serif">Settings</h2>
+        <h2 className="settings-heading page-title">Settings</h2>
       </header>
 
       <div className="settings-layout">

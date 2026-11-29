@@ -156,7 +156,7 @@ export function FocusRail({
       </div>
 
       {/* Main Stage */}
-      <div className="relative z-10 flex flex-1 flex-col justify-start px-0 md:px-8 pt-4 pb-6 md:py-6 overflow-y-auto overflow-x-hidden">
+      <div className="relative z-10 flex flex-1 flex-col justify-start px-0 md:px-8 pt-4 pb-6 md:py-6 overflow-y-auto overflow-x-hidden" style={{ fontFamily: 'var(--font-display)' }}>
         
         {/* Mobile App Title (Stays at the very top) */}
         <div className="flex md:hidden items-center gap-2 mb-2 mt-0 z-30 pointer-events-auto" style={{ padding: '0 1rem' }}>
@@ -169,7 +169,7 @@ export function FocusRail({
           
           {/* Header Area */}
           <div className="flex justify-between items-center w-full max-w-6xl mx-auto z-30 pointer-events-auto" style={{ padding: '0 1rem' }}>
-            <h2 className="text-xl md:text-2xl font-semibold tracking-wide text-[color:var(--text-primary)]" style={{ fontFamily: 'var(--font-serif)' }}>
+            <h2 className="text-xl md:text-2xl font-bold tracking-tight text-[color:var(--text-primary)]">
               Next Discoveries
             </h2>
             {onShuffle && (
@@ -261,8 +261,9 @@ export function FocusRail({
         </motion.div>
 
         {/* Info & Controls */}
-        <div className="mx-auto mt-2 md:mt-6 flex w-full max-w-4xl flex-col items-center justify-center gap-2 md:gap-4 pointer-events-auto">
-          <div className="flex flex-col items-center text-center justify-center h-[100px] md:h-[120px] w-full">
+        {/* Category sits at a fixed spot; a long title wraps downward instead of pushing it up */}
+        <div className="mx-auto mt-0 md:mt-1 flex w-full max-w-4xl flex-col items-center pointer-events-auto">
+          <div className="flex flex-col items-center text-center justify-start h-[104px] md:h-[124px] w-full">
             <AnimatePresence mode="popLayout">
               <motion.div
                 key={active}
@@ -270,15 +271,15 @@ export function FocusRail({
                 animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
                 exit={{ opacity: 0, y: -10, filter: "blur(4px)" }}
                 transition={{ duration: 0.2 }}
-                className="space-y-3 flex flex-col items-center"
+                className="flex flex-col items-center gap-2 w-full"
               >
                 {activeItem.meta && (
-                  <span className="text-xs font-semibold uppercase tracking-widest text-pink-500">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[color:var(--text-muted)]">
                     {activeItem.meta}
                   </span>
                 )}
                 <h2 
-                  className="text-3xl font-bold tracking-tight md:text-4xl text-[color:var(--text-primary)] line-clamp-2 text-center w-full px-4 cursor-pointer hover:opacity-75 transition-opacity"
+                  className="text-2xl md:text-[2rem] font-bold leading-tight tracking-tight text-[color:var(--text-primary)] line-clamp-2 text-center text-balance w-full max-w-3xl px-4 cursor-pointer hover:opacity-75 transition-opacity"
                   onClick={() => onItemClick && onItemClick(activeItem)}
                 >
                   {activeItem.title}

@@ -105,7 +105,7 @@ export default function LibraryView({ items, loading, view, onViewChange, isMobi
   return (
     <div className="fade-in library-view">
       <header className="content-container library-header">
-        <h2 className="library-title heading-serif">Library</h2>
+        <h2 className="library-title page-title">Library</h2>
         {!loading && (
           <p className="library-subtitle" aria-live="polite">
             {displayItems.length === items.length

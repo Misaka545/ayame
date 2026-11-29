@@ -4,6 +4,7 @@ import {
   STATUS_ORDER, TYPE_ORDER, summarize, countBy, ratingDistribution,
   completionsByMonth, activityGrid, streakSummary,
 } from '../lib/stats';
+import { BookOpen, Flame, Star, Tv } from 'lucide-react';
 import { collectTags } from '../lib/tags';
 import './StatsView.css';
 
@@ -43,27 +44,16 @@ function useTooltip() {
 
 // ---- building blocks ----
 
-const TileIcon = ({ children }) => (
-  <span className="bento-icon" aria-hidden="true">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      {children}
-    </svg>
-  </span>
-);
-
-const ICONS = {
-  play: <polygon points="6 4 20 12 6 20 6 4" />,
-  book: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /></>,
-  flame: <path d="M12 2c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2-4.6.3 1.6 1.2 2.6 2.4 3C11 8 11.5 5 12 2z" />,
-  star: <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26" />,
-};
+// One icon family (Lucide), one size and stroke, so tiles look alike
+const ICONS = { play: Tv, book: BookOpen, flame: Flame, star: Star };
 
 // A single-number tile: icon, label, headline value, one line of context
 function KpiTile({ area, icon, label, value, sub }) {
+  const Icon = ICONS[icon];
   return (
     <section className={`bento-tile bento-kpi area-${area}`}>
       <div className="bento-kpi-top">
-        <TileIcon>{ICONS[icon]}</TileIcon>
+        <span className="bento-icon" aria-hidden="true"><Icon size={16} strokeWidth={1.9} absoluteStrokeWidth /></span>
         <span className="bento-label">{label}</span>
       </div>
       <span className="bento-value">{value}</span>
@@ -289,7 +279,7 @@ export default function StatsView({ items, history }) {
   if (items.length === 0) {
     return (
       <div className="fade-in content-container stats-view">
-        <h2 className="stats-heading heading-serif">Stats</h2>
+        <h2 className="stats-heading page-title">Stats</h2>
         <div className="empty-state">
           <h3 className="empty-title heading-serif">Nothing to count yet</h3>
           <p className="empty-text">Add a few entries and log some progress — your stats will show up here.</p>
@@ -302,7 +292,7 @@ export default function StatsView({ items, history }) {
 
   return (
     <div className="fade-in content-container stats-view">
-      <h2 className="stats-heading heading-serif">Stats</h2>
+      <h2 className="stats-heading page-title">Stats</h2>
 
       <div className="bento">
         <LibraryHero summary={summary} byStatus={byStatus} tooltip={tooltip} />

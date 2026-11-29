@@ -132,7 +132,7 @@
   margin: 0;
   color: var(--text-primary);
   font-family: var(--font-display);
-  font-size: 0.98rem;
+  font-size: 1.02rem;
   font-weight: 650;
   line-height: 1.3;
   letter-spacing: -0.01em;
@@ -161,9 +161,30 @@
   text-overflow: ellipsis;
 }
 
+.lib-card-info {
+  margin: 0;
+  flex-shrink: 0;
+  display: flex;
+  gap: 0.35rem;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.lib-card-info span + span::before {
+  content: '·';
+  margin-right: 0.35rem;
+  opacity: 0.7;
+}
+
+.lib-card-info:empty {
+  display: none;
+}
+
 .lib-card-tags {
   list-style: none;
-  margin: 0;
+  margin: 2px 0 0;
   padding: 0;
   flex-shrink: 0;
   display: flex;
