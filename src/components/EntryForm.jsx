@@ -1,17 +1,23 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import WindowFrame from './WindowFrame';
 import AniListTitleInput from './AniListTitleInput';
 import TagInput from './TagInput';
 import { normalizeTags } from '../lib/tags';
+import { parseLength } from '../lib/items';
+import { ImagePlus } from 'lucide-react';
+import { CloseIcon } from './icons';
+import TotalField from './TotalField';
 import { compressAndEncodeImage } from '../utils/imageCompressor';
 import { lockScroll } from '../lib/smoothScroll';
 import './EntryForm.css';
+import './TrackerItem.css'; // shares the media view's dialog styles
 export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSuggestions = [] }) {
   const [title, setTitle] = useState('');
   const [coverUrl, setCoverUrl] = useState('');
   const [type, setType] = useState('anime');
   const [total, setTotal] = useState('');
+  const [ongoing, setOngoing] = useState(false);
+  const [released, setReleased] = useState('');
   const [status, setStatus] = useState('watching');
   const [alias, setAlias] = useState('');
   const [anilist, setAnilist] = useState(null); // { id, url } when picked from AniList
@@ -27,6 +33,8 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
       setCoverUrl(prefillData?.imageSrc || '');
       setType(prefillData?.meta || 'anime');
       setTotal('');
+      setOngoing(false);
+      setReleased('');
       setStatus('watching');
       setAlias('');
       setAnilist(null);
@@ -39,6 +47,8 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
     setAlias(fields.alias);
     setType(fields.type);
     setTotal(fields.total ? String(fields.total) : '');
+    setOngoing(!!fields.ongoing);
+    setReleased(fields.released ? String(fields.released) : '');
     setCoverUrl(fields.coverUrl);
     setAnilist({ id: fields.anilistId, url: fields.anilistUrl });
     // Keep tags the user already typed, add the AniList genres
@@ -95,8 +105,8 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
     e.preventDefault();
     if (!title.trim()) return;
 
-    const parsedTotal = parseInt(total, 10);
-    const safeTotal = Number.isFinite(parsedTotal) && parsedTotal > 0 ? parsedTotal : null;
+    const length = parseLength({ ongoing, total, released });
+    const safeTotal = length.total;
 
     onAdd({
       id: Date.now(),
@@ -105,7 +115,7 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
       type,
       // Entries added as already completed start at full progress
       current: status === 'completed' && safeTotal ? safeTotal : 0,
-      total: safeTotal,
+      ...length,
       status,
       alias: alias.trim(),
       rating: 0,
@@ -119,161 +129,158 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
     closeModal();
   };
 
+  const isRead = ['manga', 'magazine', 'book'].includes(type);
+  const unitLong = { anime: 'episodes', manga: 'chapters', magazine: 'issues', book: 'volumes', movie: 'parts' }[type] || 'episodes';
+
   return (
     <>
       {isOpen && createPortal(
-        <div className="modal-overlay" onClick={closeModal}>
-          <div className="modal-content fade-in" onClick={(e) => e.stopPropagation()}>
-            <WindowFrame title="New Entry">
-              <form className="elegant-form" onSubmit={handleSubmit}>
-                <div className="form-group">
-                  <label className="elegant-label" htmlFor="entry-title">Title</label>
-                  <AniListTitleInput
-                    inputId="entry-title"
-                    value={title}
-                    onChange={setTitle}
-                    onSelect={handleAniListSelect}
-                    autoFocus
-                  />
-                  {anilist && (
-                    <span className="anilist-linked">
-                      <a href={anilist.url} target="_blank" rel="noopener noreferrer">Linked to AniList ↗</a>
-                      <button
-                        type="button"
-                        className="anilist-unlink"
-                        onClick={() => setAnilist(null)}
-                        title="Unlink from AniList"
-                        aria-label="Unlink from AniList"
-                      >
-                        ✕
-                      </button>
+        <div className="modal-overlay detail-overlay" onClick={closeModal}>
+          <div
+            className="entry-detail entry-new fade-in"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="new-entry-heading"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && !e.defaultPrevented) closeModal();
+            }}
+          >
+            <header className="edit-header">
+              <div>
+                <h2 className="detail-title" id="new-entry-heading">New entry</h2>
+                <p className="edit-subtitle">Type a title to search AniList, or fill it in yourself.</p>
+              </div>
+              <button type="button" className="detail-close static" onClick={closeModal} aria-label="Close">
+                <CloseIcon size={18} />
+              </button>
+            </header>
+
+            <form id="new-entry-form" className="detail-body edit-body" onSubmit={handleSubmit}>
+              <div className="edit-cover-row">
+                <label htmlFor="new-entry-cover" className={`edit-cover ${coverUrl ? '' : 'is-empty'}`} title="Choose a cover">
+                  {coverUrl ? (
+                    <img src={coverUrl} alt="" />
+                  ) : (
+                    <span className="edit-cover-empty">
+                      <ImagePlus size={22} strokeWidth={1.6} aria-hidden="true" />
+                      Add cover
                     </span>
                   )}
-                </div>
+                  {coverUrl && <span className="edit-cover-hint">Change</span>}
+                </label>
+                <input id="new-entry-cover" type="file" accept="image/*" onChange={handleImageUpload} className="hidden-file-input" />
 
-                <div className="form-group">
-                  <label className="elegant-label">Alias (Alternative Name)</label>
-                  <input
-                    className="elegant-input"
-                    type="text"
-                    placeholder="e.g. KonoSuba"
-                    value={alias}
-                    onChange={(e) => setAlias(e.target.value)}
-                    autoComplete="off"
-                    enterKeyHint="done"
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="elegant-label">Cover Image</label>
-                  <div className="image-upload-container">
-                    <label htmlFor="new-entry-cover" className={`image-upload-box ${coverUrl ? 'has-image' : ''}`}>
-                      {coverUrl ? (
-                        <img src={coverUrl} alt="Preview" className="upload-preview" />
-                      ) : (
-                        <div className="upload-placeholder">
-                          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                            <circle cx="8.5" cy="8.5" r="1.5"></circle>
-                            <polyline points="21 15 16 10 5 21"></polyline>
-                          </svg>
-                          <span>Tap to select cover</span>
-                        </div>
-                      )}
-                    </label>
+                <div className="edit-cover-fields">
+                  <div className="form-group">
+                    <label className="elegant-label" htmlFor="entry-title">Title</label>
+                    <AniListTitleInput
+                      inputId="entry-title"
+                      value={title}
+                      onChange={setTitle}
+                      onSelect={handleAniListSelect}
+                      autoFocus
+                    />
+                    {anilist && (
+                      <span className="anilist-linked">
+                        <a href={anilist.url} target="_blank" rel="noopener noreferrer">Linked to AniList ↗</a>
+                        <button
+                          type="button"
+                          className="anilist-unlink"
+                          onClick={() => setAnilist(null)}
+                          title="Unlink from AniList"
+                          aria-label="Unlink from AniList"
+                        >
+                          ✕
+                        </button>
+                      </span>
+                    )}
+                  </div>
+                  <div className="form-group">
+                    <label className="elegant-label" htmlFor="entry-alias">Alias</label>
                     <input
-                      id="new-entry-cover"
-                      type="file"
-                      accept="image/*"
-                      onChange={handleImageUpload}
-                      className="hidden-file-input"
+                      id="entry-alias"
+                      className="elegant-input"
+                      type="text"
+                      placeholder="Alternative name"
+                      value={alias}
+                      onChange={(e) => setAlias(e.target.value)}
+                      autoComplete="off"
+                      enterKeyHint="done"
                     />
                   </div>
                 </div>
+              </div>
+              {coverUrl && (
+                <button type="button" className="edit-link" onClick={() => setCoverUrl('')}>Remove cover</button>
+              )}
 
-                <div className="form-row-split">
-                  <div className="form-group">
-                    <label className="elegant-label">Type</label>
-                    <div className="status-pills">
-                      {['anime', 'manga', 'movie', 'magazine', 'book'].map((t) => (
-                        <button
-                          key={t}
-                          type="button"
-                          className={`status-pill-btn ${type === t ? 'active' : ''}`}
-                          onClick={() => setType(t)}
-                          style={{ textTransform: 'capitalize' }}
-                        >
-                          {t}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="form-group">
-                    <label className="elegant-label">Total Unit</label>
-                    <div className="number-stepper">
-                      <button 
-                        type="button" 
-                        className="step-btn"
-                        onClick={() => setTotal(t => t ? Math.max(0, parseInt(t) - 1).toString() : '0')}
-                      >-</button>
-                      <input
-                        id="entry-total"
-                        className="elegant-input text-center"
-                        type="text"
-                        inputMode="numeric"
-                        pattern="[0-9]*"
-                        min="0"
-                        placeholder="-"
-                        value={total}
-                        enterKeyHint="done"
-                        onChange={(e) => setTotal(e.target.value)}
-                      />
-                      <button 
-                        type="button" 
-                        className="step-btn"
-                        onClick={() => setTotal(t => t ? (parseInt(t) + 1).toString() : '1')}
-                      >+</button>
-                    </div>
-                  </div>
+              <div className="form-group">
+                <span className="elegant-label">Type</span>
+                <div className="status-pills" role="radiogroup" aria-label="Type">
+                  {['anime', 'manga', 'movie', 'magazine', 'book'].map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      role="radio"
+                      aria-checked={type === t}
+                      className={`status-pill-btn ${type === t ? 'active' : ''}`}
+                      onClick={() => setType(t)}
+                      style={{ textTransform: 'capitalize' }}
+                    >
+                      {t}
+                    </button>
+                  ))}
                 </div>
+              </div>
 
-                <div className="form-group">
-                  <label className="elegant-label">Status</label>
-                  <div className="status-pills">
-                    {[
-                      { value: 'watching', label: ['manga', 'magazine', 'book'].includes(type) ? 'Reading' : 'Watching' },
-                      { value: 'planned', label: ['manga', 'magazine', 'book'].includes(type) ? 'Plan to Read' : 'Plan to Watch' },
-                      { value: 'on-hold', label: 'On Hold' },
-                      { value: 'completed', label: 'Completed' },
-                    ].map((s) => (
-                      <button
-                        key={s.value}
-                        type="button"
-                        className={`status-pill-btn ${status === s.value ? 'active' : ''}`}
-                        onClick={() => setStatus(s.value)}
-                      >
-                        {s.label}
-                      </button>
-                    ))}
-                  </div>
+              <div className="form-group">
+                <span className="elegant-label">Status</span>
+                <div className="detail-status" role="radiogroup" aria-label="Status">
+                  {[
+                    { value: 'watching', label: isRead ? 'Reading' : 'Watching' },
+                    { value: 'planned', label: isRead ? 'Plan to read' : 'Plan to watch' },
+                    { value: 'completed', label: 'Completed' },
+                    { value: 'on-hold', label: 'On hold' },
+                  ].map((st) => (
+                    <button
+                      key={st.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={status === st.value}
+                      className={`detail-status-btn status-${st.value} ${status === st.value ? 'active' : ''}`}
+                      onClick={() => setStatus(st.value)}
+                    >
+                      <span className="status-dot" />
+                      {st.label}
+                    </button>
+                  ))}
                 </div>
+              </div>
 
-                <div className="form-group">
-                  <label className="elegant-label">Tags</label>
-                  <TagInput value={tags} onChange={setTags} suggestions={tagSuggestions} placeholder="e.g. Isekai, Rewatch…" />
-                </div>
+              <TotalField
+                unitLong={unitLong}
+                ongoing={ongoing}
+                onOngoingChange={setOngoing}
+                total={total}
+                onTotalChange={setTotal}
+                released={released}
+                onReleasedChange={setReleased}
+              />
 
-                <div className="form-actions">
-                  <button type="button" className="elegant-cancel-btn" onClick={closeModal}>
-                    Cancel
-                  </button>
-                  <button type="submit" className="elegant-submit-btn" disabled={!title.trim()}>
-                    Save Entry
-                  </button>
-                </div>
-              </form>
-            </WindowFrame>
+              <div className="form-group">
+                <span className="elegant-label">Tags</span>
+                <TagInput value={tags} onChange={setTags} suggestions={tagSuggestions} placeholder="e.g. Isekai, Rewatch…" />
+              </div>
+            </form>
+
+            <footer className="detail-footer">
+              <div className="detail-footer-spacer" />
+              <button type="button" className="detail-btn" onClick={closeModal}>Cancel</button>
+              <button type="submit" form="new-entry-form" className="detail-btn primary" disabled={!title.trim()}>
+                Add entry
+              </button>
+            </footer>
           </div>
         </div>,
         document.body

@@ -13,6 +13,8 @@ query ($search: String, $perPage: Int) {
       episodes
       chapters
       volumes
+      status
+      nextAiringEpisode { episode }
       seasonYear
       startDate { year }
       title { romaji english }
@@ -67,11 +69,19 @@ export function toEntryFields(media) {
   const title = english || romaji || '';
   const alias = english && romaji && english !== romaji ? romaji : '';
 
+  const knownTotal = total && total > 0 ? total : null;
+  // Still coming out and no final count yet: track it as "releasing", with
+  // the number aired so far when AniList knows it (next episode - 1).
+  const releasing = media.status === 'RELEASING' && !knownTotal;
+  const airedSoFar = media.nextAiringEpisode?.episode > 1 ? media.nextAiringEpisode.episode - 1 : null;
+
   return {
     title,
     alias,
     type,
-    total: total && total > 0 ? total : null,
+    total: knownTotal,
+    ongoing: releasing,
+    released: releasing ? airedSoFar : null,
     coverUrl: media.coverImage?.large || '',
     // AniList genres make a good starting set of tags
     tags: (media.genres || []).slice(0, 5),
@@ -152,6 +162,8 @@ const MEDIA_FIELDS = `
   episodes
   chapters
   volumes
+  status
+  nextAiringEpisode { episode }
   title { romaji english }
   genres
   coverImage { large }

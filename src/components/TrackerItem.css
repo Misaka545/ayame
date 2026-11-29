@@ -251,6 +251,22 @@
   transition: width 0.9s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* "Ongoing" / "Caught up" next to the count */
+.progress-tag {
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* No known length: a dashed track instead of a bar stuck at 0% */
+.progress-track.is-open {
+  background: repeating-linear-gradient(90deg, var(--bg-input) 0 6px, transparent 6px 10px);
+}
+
 .stepper {
   flex-shrink: 0;
   display: flex;
@@ -918,6 +934,115 @@
 .detail-btn:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+.inline-link {
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border-focus);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.inline-link:hover {
+  text-decoration-color: currentColor;
+}
+
+/* ---- length field (edit + new entry) ---- */
+.total-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.total-mode {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 3px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-pill);
+}
+
+.total-mode button {
+  height: 32px;
+  padding: 0 0.95rem;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.total-mode button.active {
+  background: var(--bg-card);
+  color: var(--text-primary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15), 0 0 0 1px var(--border-light);
+}
+
+.total-input-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.total-input {
+  width: 6.5rem;
+  flex-shrink: 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.total-hint {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.total-hint span {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+/* ---- new entry ---- */
+.entry-new {
+  max-width: 640px;
+  font-family: var(--font-display);
+}
+
+.edit-subtitle {
+  margin: 0.2rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.edit-cover.is-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.edit-cover-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.edit-cover.is-empty:hover .edit-cover-empty {
+  color: var(--text-primary);
 }
 
 /* ---- edit ---- */

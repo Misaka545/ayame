@@ -5,6 +5,8 @@ import { lockScroll } from '../lib/smoothScroll';
 import { useItemHistory } from '../hooks/useHistory';
 import { formatRelativeTime } from '../lib/history';
 import { normalizeTags } from '../lib/tags';
+import { parseLength, progressInfo } from '../lib/items';
+import TotalField from './TotalField';
 import { openExternal } from '../lib/platform';
 import { useCoverColor } from '../lib/coverColor';
 import { ExternalLink, Pencil, Trash2 } from 'lucide-react';
@@ -73,6 +75,18 @@ const StepGlyph = ({ plus = false }) => (
   </svg>
 );
 
+// Right side of a card's progress line
+function ProgressTag({ info }) {
+  if (info.total) return <span className="progress-pct">{Math.round(info.pct)}%</span>;
+  if (info.released) {
+    return info.caughtUp
+      ? <span className="progress-tag">Caught up</span>
+      : <span className="progress-pct">{info.behind} new</span>;
+  }
+  if (info.ongoing) return <span className="progress-tag">Ongoing</span>;
+  return null;
+}
+
 function Stepper({ item, onStep, large = false }) {
   const atMax = item.total && item.current >= item.total;
   return (
@@ -94,7 +108,8 @@ export default function TrackerItem({ item, onUpdate, onDelete, tagSuggestions =
   const typeLabel = MEDIA_TYPES.find((t) => t.value === item.type)?.label || 'Anime';
   const isRead = READ_TYPES.includes(item.type);
   const [unitShort, unitLong] = UNITS[item.type] || UNITS.anime;
-  const progress = item.total ? Math.min((item.current / item.total) * 100, 100) : 0;
+  const info = progressInfo(item);
+  const progress = info.pct ?? 0;
   const status = STATUS_ORDER.includes(item.status) ? item.status : 'watching';
 
   // Progress bar fills in the first time the card is on screen
@@ -147,7 +162,10 @@ export default function TrackerItem({ item, onUpdate, onDelete, tagSuggestions =
   const step = (delta) => {
     const next = Math.max(0, item.current + delta);
     const capped = item.total ? Math.min(next, item.total) : next;
-    if (capped !== item.current) onUpdate({ ...item, current: capped });
+    if (capped === item.current) return;
+    // Reading past the "out so far" count means more has come out
+    const released = info.released && capped > info.released ? capped : item.released;
+    onUpdate({ ...item, current: capped, ...(info.released ? { released } : {}) });
   };
 
   const openCard = () => setMode('view');
@@ -165,7 +183,7 @@ export default function TrackerItem({ item, onUpdate, onDelete, tagSuggestions =
           }
         }}
         tabIndex={0}
-        aria-label={`${item.title}, ${statusLabel(status, isRead)}, ${item.current}${item.total ? ` of ${item.total}` : ''} ${unitLong}`}
+        aria-label={`${item.title}, ${statusLabel(status, isRead)}, ${item.current}${info.denom ? ` of ${info.denom}${info.released ? ' so far' : ''}` : ''} ${unitLong}`}
       >
         <Cover item={item} className="lib-card-cover" />
 
@@ -199,13 +217,13 @@ export default function TrackerItem({ item, onUpdate, onDelete, tagSuggestions =
               <div className="progress-line">
                 <span className="progress-count">
                   <strong>{item.current}</strong>
-                  <span className="progress-total"> / {item.total || '?'}</span>
+                  {info.denom && <span className="progress-total"> / {info.denom}{info.released ? '+' : ''}</span>}
                   {unitShort && <span className="progress-unit"> {unitShort}</span>}
                 </span>
-                {item.total > 0 && <span className="progress-pct">{Math.round(progress)}%</span>}
+                <ProgressTag info={info} />
               </div>
-              <div className="progress-track" aria-hidden="true">
-                <span style={{ width: `${isVisible ? progress : 0}%` }} />
+              <div className={`progress-track ${info.denom ? '' : 'is-open'}`} aria-hidden="true">
+                {info.denom && <span style={{ width: `${isVisible ? progress : 0}%` }} />}
               </div>
             </div>
             <Stepper item={item} onStep={step} />
@@ -240,6 +258,7 @@ export default function TrackerItem({ item, onUpdate, onDelete, tagSuggestions =
                 typeLabel={typeLabel}
                 unitLong={unitLong}
                 progress={progress}
+                info={info}
                 onUpdate={onUpdate}
                 onStep={step}
                 onClose={close}
@@ -258,7 +277,7 @@ export default function TrackerItem({ item, onUpdate, onDelete, tagSuggestions =
   );
 }
 
-function DetailPanel({ item, status, isRead, typeLabel, unitLong, progress, onUpdate, onStep, onClose, onEdit, onDelete }) {
+function DetailPanel({ item, status, isRead, typeLabel, unitLong, progress, info, onUpdate, onStep, onClose, onEdit, onDelete }) {
   const [notes, setNotes] = useState(item.notes || '');
   const [savedNotes, setSavedNotes] = useState(item.notes || '');
   // Follow changes made elsewhere (another device, undo)
@@ -293,10 +312,15 @@ function DetailPanel({ item, status, isRead, typeLabel, unitLong, progress, onUp
     setEditingCount(false);
   };
 
-  const remaining = item.total ? Math.max(0, item.total - item.current) : null;
+  const remaining = info.total ? Math.max(0, info.total - item.current) : null;
+  const lengthText = info.total
+    ? `${info.total} ${unitLong}`
+    : info.ongoing
+      ? info.released ? `${info.released}+ so far` : 'Still releasing'
+      : 'Not set';
   const details = [
     ['Type', typeLabel],
-    ['Total', item.total ? `${item.total} ${unitLong}` : 'Unknown'],
+    ['Length', lengthText],
     ['Added', formatDate(item.createdAt)],
     ['Started', formatDate(item.startedAt)],
     ['Finished', formatDate(item.completedAt)],
@@ -325,13 +349,14 @@ function DetailPanel({ item, status, isRead, typeLabel, unitLong, progress, onUp
                   <span className="status-dot" />
                   {statusLabel(status, isRead)}
                 </span>
+                {info.ongoing && <span className="media-chip">Releasing</span>}
               </div>
               <h2 className="detail-title media-title" id={`detail-title-${item.id}`}>{item.title}</h2>
               {item.alias && <p className="media-alias">{item.alias}</p>}
               <dl className="media-quick">
                 <div>
                   <dt>Progress</dt>
-                  <dd>{item.current}<span> / {item.total || '?'}</span></dd>
+                  <dd>{item.current}{info.denom && <span> / {info.denom}{info.released ? '+' : ''}</span>}</dd>
                 </div>
                 <div>
                   <dt>Rating</dt>
@@ -405,19 +430,30 @@ function DetailPanel({ item, status, isRead, typeLabel, unitLong, progress, onUp
                       {item.current}
                     </button>
                   )}
-                  <span className="detail-count-total">/ {item.total || '?'} {unitLong}</span>
+                  <span className="detail-count-total">
+                    {info.denom ? `/ ${info.denom}${info.released ? '+' : ''} ${unitLong}` : `${unitLong} so far`}
+                  </span>
                 </div>
                 <Stepper item={item} onStep={onStep} large />
               </div>
-              <div className="progress-track progress-track-large" aria-hidden="true">
-                <span style={{ width: `${progress}%` }} />
+              <div className={`progress-track progress-track-large ${info.denom ? '' : 'is-open'}`} aria-hidden="true">
+                {info.denom && <span style={{ width: `${progress}%` }} />}
               </div>
               <p className="detail-progress-note">
-                {item.total
-                  ? remaining === 0
-                    ? 'All done'
-                    : `${Math.round(progress)}% · ${remaining} ${unitLong} to go`
-                  : 'Total unknown — set it in Edit details'}
+                {info.total ? (
+                  remaining === 0 ? 'All done' : `${Math.round(progress)}% · ${remaining} ${unitLong} to go`
+                ) : info.released ? (
+                  info.caughtUp
+                    ? 'Caught up with the latest release'
+                    : `${info.behind} ${unitLong} behind the latest release`
+                ) : (
+                  <>
+                    {info.ongoing ? 'Still releasing.' : 'Length not set.'}{' '}
+                    <button type="button" className="inline-link" onClick={onEdit}>
+                      {info.ongoing ? `Add how many ${unitLong} are out` : 'Set the total'}
+                    </button>
+                  </>
+                )}
               </p>
             </section>
 
@@ -524,7 +560,9 @@ function EditPanel({ item, tagSuggestions, onCancel, onSave }) {
   const [title, setTitle] = useState(item.title);
   const [alias, setAlias] = useState(item.alias || '');
   const [type, setType] = useState(item.type);
-  const [total, setTotal] = useState(item.total || '');
+  const [total, setTotal] = useState(item.total ? String(item.total) : '');
+  const [ongoing, setOngoing] = useState(!item.total && !!item.ongoing);
+  const [released, setReleased] = useState(item.released ? String(item.released) : '');
   const [coverUrl, setCoverUrl] = useState(item.coverUrl || '');
   const [tags, setTags] = useState(item.tags || []);
   const [coverError, setCoverError] = useState(null);
@@ -537,14 +575,13 @@ function EditPanel({ item, tagSuggestions, onCancel, onSave }) {
 
   const save = () => {
     if (!title.trim()) return;
-    const parsed = parseInt(total, 10);
-    const t = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    const length = parseLength({ ongoing, total, released });
     onSave({
       title: title.trim(),
       alias: alias.trim(),
       type,
-      total: t,
-      current: t ? Math.min(item.current || 0, t) : item.current,
+      ...length,
+      current: length.total ? Math.min(item.current || 0, length.total) : item.current,
       coverUrl: coverUrl.trim(),
       tags: normalizeTags(tags),
     });
@@ -614,17 +651,15 @@ function EditPanel({ item, tagSuggestions, onCancel, onSave }) {
           </div>
         </div>
 
-        <div className="form-group">
-          <label className="elegant-label" htmlFor={`edit-total-${item.id}`}>Total {UNITS[type]?.[1] || 'episodes'}</label>
-          <input
-            id={`edit-total-${item.id}`}
-            className="elegant-input edit-total-input"
-            inputMode="numeric"
-            placeholder="Unknown"
-            value={total}
-            onChange={(e) => setTotal(e.target.value.replace(/[^0-9]/g, ''))}
-          />
-        </div>
+        <TotalField
+          unitLong={UNITS[type]?.[1] || 'episodes'}
+          ongoing={ongoing}
+          onOngoingChange={setOngoing}
+          total={total}
+          onTotalChange={setTotal}
+          released={released}
+          onReleasedChange={setReleased}
+        />
 
         <div className="form-group">
           <span className="elegant-label">Tags</span>

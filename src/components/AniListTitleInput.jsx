@@ -58,7 +58,12 @@ export default function AniListTitleInput({ value, onChange, onSelect, inputId, 
 
   const handleKeyDown = (e) => {
     if (!showPanel || items.length === 0) {
-      if (e.key === 'Escape' && isOpen) setIsOpen(false);
+      if (e.key === 'Escape' && isOpen) {
+        // Close the suggestions only, not the dialog around this field
+        e.preventDefault();
+        e.stopPropagation();
+        setIsOpen(false);
+      }
       return;
     }
     if (e.key === 'ArrowDown') {

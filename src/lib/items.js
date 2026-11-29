@@ -21,6 +21,40 @@ export const TYPE_FILTERS = [
   { key: 'book', label: 'Book' },
 ];
 
+/**
+ * How to show an entry's progress:
+ * - a final total ("7 / 12"),
+ * - still releasing with a count out so far ("58 / 120+"), or
+ * - no count at all ("58"), possibly still releasing.
+ */
+export function progressInfo(item) {
+  const total = item.total > 0 ? item.total : null;
+  const ongoing = !total && !!item.ongoing;
+  const released = ongoing && item.released > 0 ? item.released : null;
+  const denom = total || released;
+  const current = item.current || 0;
+  return {
+    total,
+    ongoing,
+    released,
+    denom,
+    pct: denom ? Math.min(100, (current / denom) * 100) : null,
+    caughtUp: !!released && current >= released,
+    behind: released ? Math.max(0, released - current) : null,
+  };
+}
+
+/** Turn the length field's strings into the stored shape. */
+export function parseLength({ ongoing, total, released }) {
+  const n = (v) => {
+    const x = parseInt(v, 10);
+    return Number.isFinite(x) && x > 0 ? x : null;
+  };
+  return ongoing
+    ? { total: null, ongoing: true, released: n(released) }
+    : { total: n(total), ongoing: false, released: null };
+}
+
 export const DEFAULT_LIBRARY_VIEW = { statuses: [], types: [], tags: [], search: '', sortBy: 'newest' };
 
 export const hasActiveFilters = (view) =>
@@ -67,6 +101,8 @@ export function sanitizeImportedItem(raw) {
     rating,
     notes: typeof raw.notes === 'string' ? raw.notes : '',
     tags: normalizeTags(raw.tags),
+    ongoing: !total && raw.ongoing === true,
+    released: !total && raw.ongoing === true ? toPositiveInt(raw.released) : null,
   };
 }
 
@@ -119,8 +155,8 @@ const SORTERS = {
   updated: (a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''),
   title: (a, b) => (a.title || '').localeCompare(b.title || ''),
   progress: (a, b) => {
-    const pa = a.total ? a.current / a.total : 0;
-    const pb = b.total ? b.current / b.total : 0;
+    const pa = progressInfo(a).pct ?? 0;
+    const pb = progressInfo(b).pct ?? 0;
     if (pb !== pa) return pb - pa;
     return (b.current || 0) - (a.current || 0);
   },
