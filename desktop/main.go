@@ -26,10 +26,13 @@ func main() {
 		MinWidth:         380,
 		MinHeight:        560,
 		BackgroundColour: &options.RGBA{R: 15, G: 16, B: 18, A: 255},
-		AssetServer:      &assetserver.Options{Assets: assets},
-		OnStartup:        app.startup,
-		OnShutdown:       app.shutdown,
-		Bind:             []interface{}{app},
+		// The web app draws its own title bar to match the app's look. Windows
+		// keeps the resize borders, shadow, rounded corners and snapping.
+		Frameless:   true,
+		AssetServer: &assetserver.Options{Assets: assets},
+		OnStartup:   app.startup,
+		OnShutdown:  app.shutdown,
+		Bind:        []interface{}{app},
 		// One window per user: two instances would fight over the library
 		// database and the sync port.
 		SingleInstanceLock: &options.SingleInstanceLock{UniqueId: "ayame-desktop-1d6f3c"},

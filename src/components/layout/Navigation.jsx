@@ -1,4 +1,6 @@
-import { ChartIcon, CloseIcon, HomeIcon, ListIcon, MenuIcon, PlusIcon, SettingsIcon } from '../icons';
+import { useEffect, useState } from 'react';
+import { ChartIcon, HomeIcon, ListIcon, PlusIcon, SettingsIcon, SidebarIcon } from '../icons';
+import { desktopWindow } from '../../lib/platform';
 
 const TABS = [
   { key: 'dashboard', label: 'Home', Icon: HomeIcon },
@@ -6,65 +8,121 @@ const TABS = [
   { key: 'stats', label: 'Stats', Icon: ChartIcon },
   { key: 'settings', label: 'Settings', Icon: SettingsIcon },
 ];
+const tab = (key) => TABS.find((t) => t.key === key);
 
-// Desktop slide-in menu plus its dimmed backdrop.
-// Rendered outside `.app` so its transform doesn't become their containing block.
-export function Sidebar({ isOpen, activeTab, onNavigate, onClose }) {
-  return (
-    <>
-      <div className={`sidebar-overlay ${isOpen ? 'visible' : ''}`} onClick={onClose} />
-      <aside className={`sidebar ${isOpen ? 'open' : ''}`} aria-hidden={!isOpen}>
-        <div className="sidebar-header">
-          <h2 className="heading-serif">Menu</h2>
-          <button className="close-btn" onClick={onClose} aria-label="Close menu">
-            <CloseIcon />
-          </button>
-        </div>
-        <nav className="sidebar-links">
-          {TABS.map(({ key, label, Icon }) => (
-            <button
-              key={key}
-              className={`sidebar-tab ${activeTab === key ? 'active' : ''}`}
-              onClick={() => {
-                onNavigate(key);
-                onClose();
-              }}
-            >
-              <Icon size={20} />
-              {label}
-            </button>
-          ))}
-        </nav>
-      </aside>
-    </>
-  );
-}
+// Windows-style caption glyphs, drawn on a 10px grid like the system ones
+const Glyph = ({ children }) => (
+  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1" aria-hidden="true">
+    {children}
+  </svg>
+);
 
-// Desktop top bar: menu button, logo, shortcut to Settings.
-export function AppHeader({ onOpenMenu, onNavigate }) {
+/**
+ * Desktop app only: replaces the native Windows title bar. The empty area
+ * drags the window (Windows handles double-click to maximise and snapping);
+ * the buttons sit on the right
+ * like everywhere else on Windows.
+ */
+export function TitleBar() {
+  const [maximised, setMaximised] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    const update = () => desktopWindow.isMaximised().then((m) => alive && setMaximised(!!m));
+    update();
+    window.addEventListener('resize', update);
+    return () => {
+      alive = false;
+      window.removeEventListener('resize', update);
+    };
+  }, []);
+
   return (
-    <header className="app-header">
-      <div className="header-content desktop-header-layout" style={{ padding: '0 1.5rem' }}>
-        <div className="header-left">
-          <button className="hamburger-btn desktop-hamburger" onClick={onOpenMenu} aria-label="Open menu">
-            <MenuIcon strokeWidth={2.5} />
-          </button>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-            <img src="/icon.png" alt="Ayame Logo" style={{ width: '30px', height: '30px', objectFit: 'contain' }} />
-            <h1 className="app-title">Ayame</h1>
-          </div>
-        </div>
-        <button className="header-settings-btn fade-in" onClick={() => onNavigate('settings')} aria-label="Settings" title="Settings">
-          <SettingsIcon size={19} />
+    <header className="titlebar">
+      <div className="titlebar-brand">
+        <img src="/icon.png" alt="" />
+        <span>Ayame</span>
+      </div>
+      <div className="titlebar-controls">
+        <button type="button" onClick={desktopWindow.minimise} aria-label="Minimise" title="Minimise">
+          <Glyph><line x1="0" y1="5.5" x2="10" y2="5.5" /></Glyph>
+        </button>
+        <button
+          type="button"
+          onClick={desktopWindow.toggleMaximise}
+          aria-label={maximised ? 'Restore' : 'Maximise'}
+          title={maximised ? 'Restore' : 'Maximise'}
+        >
+          {maximised ? (
+            <Glyph><rect x="0.5" y="2.5" width="7" height="7" /><path d="M2.5 2.5V0.5h7v7h-2" /></Glyph>
+          ) : (
+            <Glyph><rect x="0.5" y="0.5" width="9" height="9" /></Glyph>
+          )}
+        </button>
+        <button type="button" className="titlebar-close" onClick={desktopWindow.close} aria-label="Close" title="Close">
+          <Glyph><path d="M0.5 0.5l9 9M9.5 0.5l-9 9" /></Glyph>
         </button>
       </div>
     </header>
   );
 }
 
+/**
+ * Desktop/tablet navigation: always visible on the left. It can shrink to an
+ * icon rail (remembered), and does so on its own on narrower windows.
+ */
+export function Sidebar({ activeTab, onNavigate, onAdd, collapsed, onToggleCollapsed, showBrand }) {
+  const item = ({ key, label, Icon }) => (
+    <button
+      key={key}
+      type="button"
+      className={`sidebar-item ${activeTab === key ? 'active' : ''}`}
+      onClick={() => onNavigate(key)}
+      aria-current={activeTab === key ? 'page' : undefined}
+      title={collapsed ? label : undefined}
+    >
+      <Icon size={19} />
+      <span className="sidebar-label">{label}</span>
+    </button>
+  );
+
+  return (
+    <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`} aria-label="Main">
+      {showBrand && (
+        <div className="sidebar-brand">
+          <img src="/icon.png" alt="" />
+          <span className="sidebar-label">Ayame</span>
+        </div>
+      )}
+
+      <button type="button" className="sidebar-add" onClick={onAdd} title={collapsed ? 'New entry' : undefined}>
+        <PlusIcon size={18} strokeWidth={2.4} />
+        <span className="sidebar-label">New entry</span>
+      </button>
+
+      <nav className="sidebar-nav">
+        {['dashboard', 'collection', 'stats'].map((key) => item(tab(key)))}
+      </nav>
+
+      <div className="sidebar-footer">
+        {item(tab('settings'))}
+        <button
+          type="button"
+          className="sidebar-item sidebar-collapse"
+          onClick={onToggleCollapsed}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          <SidebarIcon size={19} />
+          <span className="sidebar-label">Collapse</span>
+        </button>
+      </div>
+    </aside>
+  );
+}
+
 // Phone bottom tab bar with an Add button in the middle.
 export function MobileNav({ activeTab, onNavigate, onAdd }) {
-  const tab = (key) => TABS.find((t) => t.key === key);
   const navButton = ({ key, label, Icon }) => (
     <button
       key={key}

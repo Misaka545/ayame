@@ -3,7 +3,7 @@ import { MotionConfig } from 'framer-motion';
 import EntryForm from './components/EntryForm';
 import ConfirmModal from './components/ConfirmModal';
 import Toaster from './components/Toaster';
-import { AppHeader, MobileNav, Sidebar } from './components/layout/Navigation';
+import { MobileNav, Sidebar, TitleBar } from './components/layout/Navigation';
 import DashboardView from './views/DashboardView';
 import LibraryView from './views/LibraryView';
 import { useConfirm } from './hooks/useConfirm';
@@ -12,7 +12,8 @@ import { useHistory } from './hooks/useHistory';
 import { useToasts } from './hooks/useToasts';
 import { useSync } from './hooks/useSync';
 import { useTheme } from './hooks/useTheme';
-import { useEdgeSwipe, useIsMobile } from './hooks/useLayout';
+import { useIsMobile, useSidebarCollapsed } from './hooks/useLayout';
+import { isDesktopApp } from './lib/platform';
 import { requestPersistentStorage } from './lib/db';
 import { DEFAULT_LIBRARY_VIEW } from './lib/items';
 import { collectTags, normalizeTags } from './lib/tags';
@@ -51,17 +52,12 @@ export default function App() {
   const { syncState, syncNow } = useSync({ showToast: toast.show });
   const { theme, setTheme } = useTheme();
   const isMobile = useIsMobile();
+  const sidebar = useSidebarCollapsed();
+  const desktopApp = isDesktopApp();
 
   const [activeTab, setActiveTab] = useState('dashboard');
   const [libraryView, setLibraryView] = useState(loadLibraryView);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-
-  const swipeHandlers = useEdgeSwipe({
-    isOpen: isSidebarOpen,
-    onOpen: () => setIsSidebarOpen(true),
-    onClose: () => setIsSidebarOpen(false),
-  });
 
   useEffect(() => {
     const { statuses, types, tags, sortBy } = libraryView;
@@ -107,19 +103,20 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
+      {desktopApp && <TitleBar />}
+
       {!isMobile && (
         <Sidebar
-          isOpen={isSidebarOpen}
           activeTab={activeTab}
           onNavigate={navigate}
-          onClose={() => setIsSidebarOpen(false)}
+          onAdd={openAddModal}
+          collapsed={sidebar.collapsed}
+          onToggleCollapsed={sidebar.toggle}
+          showBrand={!desktopApp}
         />
       )}
 
-      <div className="app fade-in" {...swipeHandlers}>
-        {!isMobile && (
-          <AppHeader onOpenMenu={() => setIsSidebarOpen(true)} onNavigate={navigate} />
-        )}
+      <div className={`app fade-in${isMobile ? '' : ' with-sidebar'}${sidebar.collapsed ? ' sidebar-collapsed' : ''}`}>
 
         {activeTab === 'dashboard' && (
           <DashboardView items={items} loading={loading} onAdd={openAddModal} onOpenItem={openItemInLibrary} />

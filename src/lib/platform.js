@@ -14,6 +14,23 @@ export const desktopHost = {
   resetPairing: () => wailsApp().ResetPairing(),
 };
 
+// Window controls for the frameless desktop window (Wails runtime)
+const wailsRuntime = () => (typeof window !== 'undefined' ? window.runtime : undefined);
+
+export const desktopWindow = {
+  minimise: () => wailsRuntime()?.WindowMinimise(),
+  toggleMaximise: () => wailsRuntime()?.WindowToggleMaximise(),
+  isMaximised: () => wailsRuntime()?.WindowIsMaximised?.() ?? Promise.resolve(false),
+  close: () => wailsRuntime()?.Quit(),
+};
+
+/** Open a link in the user's browser (the desktop app has no tabs of its own). */
+export function openExternal(url) {
+  const runtime = wailsRuntime();
+  if (isDesktopApp() && runtime?.BrowserOpenURL) runtime.BrowserOpenURL(url);
+  else window.open(url, '_blank', 'noopener,noreferrer');
+}
+
 const HOST_PREF_KEY = 'ayame-sync-host-enabled';
 
 export function isHostPreferred() {

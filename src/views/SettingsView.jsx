@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { version } from '../../package.json';
 import ImportDialog from '../components/ImportDialog';
 import SyncPanel from '../components/SyncPanel';
 import { DownloadIcon, MoonIcon, SunIcon, UploadIcon } from '../components/icons';
 import { sanitizeImportedItem } from '../lib/items';
 import { getStorageInfo, requestPersistentStorage } from '../lib/db';
-import { isDesktopApp } from '../lib/platform';
+import { isDesktopApp, openExternal } from '../lib/platform';
 import { getLenis } from '../lib/smoothScroll';
 import './SettingsView.css';
 
@@ -35,6 +36,67 @@ function formatBytes(bytes) {
   if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`;
   if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
   return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+}
+
+// Height of the desktop app's title bar (0 in browsers), for scroll offsets
+function chromeTop() {
+  return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--titlebar-h')) || 0;
+}
+
+/**
+ * Which section the reader is in, for the section index. A section clicked in
+ * the index stays highlighted until the user scrolls by hand (it may be too
+ * close to the bottom to ever reach the top of the window).
+ */
+function useActiveSection() {
+  const [active, setActive] = useState(SECTIONS[0].id);
+  const pinned = useRef(false);
+
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      if (pinned.current) return;
+      const doc = document.documentElement;
+      const atBottom = window.innerHeight + window.scrollY >= doc.scrollHeight - 4;
+      let current = SECTIONS[0].id;
+      if (atBottom) {
+        current = SECTIONS[SECTIONS.length - 1].id;
+      } else {
+        const line = chromeTop() + 140;
+        for (const { id } of SECTIONS) {
+          const el = document.getElementById(`settings-${id}`);
+          if (el && el.getBoundingClientRect().top <= line) current = id;
+        }
+      }
+      setActive(current);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    const unpin = () => {
+      pinned.current = false;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('wheel', unpin, { passive: true });
+    window.addEventListener('touchstart', unpin, { passive: true });
+    window.addEventListener('keydown', unpin);
+    onScroll();
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('wheel', unpin);
+      window.removeEventListener('touchstart', unpin);
+      window.removeEventListener('keydown', unpin);
+    };
+  }, []);
+
+  const pin = (id) => {
+    pinned.current = true;
+    setActive(id);
+  };
+
+  return [active, pin];
 }
 
 function Section({ id, title, description, children }) {
@@ -91,6 +153,7 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
   const [storage, setStorage] = useState(null);
   const [importSource, setImportSource] = useState(null); // 'mal' | 'anilist' | null
   const desktop = isDesktopApp();
+  const [activeSection, pinSection] = useActiveSection();
 
   useEffect(() => {
     let alive = true;
@@ -102,8 +165,9 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
     e.preventDefault();
     const target = document.getElementById(`settings-${id}`);
     if (!target) return;
+    pinSection(id);
     const lenis = getLenis();
-    if (lenis) lenis.scrollTo(target, { offset: -80 });
+    if (lenis) lenis.scrollTo(target, { offset: -(chromeTop() + 24) });
     else target.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
@@ -165,15 +229,20 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
     <div className="fade-in content-container settings-view">
       <header className="settings-header">
         <h2 className="settings-heading heading-serif">Settings</h2>
-        <p className="settings-subtitle">
-          {items.length} entr{items.length === 1 ? 'y' : 'ies'} · saved on this device
-        </p>
       </header>
 
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="Settings sections">
           {SECTIONS.map((s) => (
-            <a key={s.id} href={`#settings-${s.id}`} onClick={jumpTo(s.id)}>{s.label}</a>
+            <a
+              key={s.id}
+              href={`#settings-${s.id}`}
+              onClick={jumpTo(s.id)}
+              className={activeSection === s.id ? 'active' : ''}
+              aria-current={activeSection === s.id ? 'location' : undefined}
+            >
+              {s.label}
+            </a>
           ))}
         </nav>
 
@@ -271,13 +340,40 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
           <Section id="about" title="About">
             <div className="settings-about">
               <img src="/icon.png" alt="" className="settings-about-icon" />
-              <div className="setting-info">
-                <span className="setting-title">Ayame</span>
-                <span className="setting-desc">
-                  {desktop ? 'Desktop app for Windows' : 'Web app'} · works fully offline
-                </span>
+              <div className="settings-about-text">
+                <span className="settings-about-name">Ayame</span>
+                <span className="setting-desc">A private, offline tracker for anime, manga, films and books.</span>
               </div>
             </div>
+            <dl className="settings-facts">
+              <div>
+                <dt>Version</dt>
+                <dd>{version}</dd>
+              </div>
+              <div>
+                <dt>Edition</dt>
+                <dd>{desktop ? 'Windows desktop' : 'Web'}</dd>
+              </div>
+              <div>
+                <dt>Your data</dt>
+                <dd>
+                  {desktop ? 'Stored on this computer, in %APPDATA%\\Ayame' : 'Stored in this browser, on this device'}
+                  <span className="settings-facts-note">No account, no tracking</span>
+                </dd>
+              </div>
+              <div>
+                <dt>Title search</dt>
+                <dd>
+                  <button type="button" className="settings-link" onClick={() => openExternal('https://anilist.co')}>
+                    AniList
+                  </button>
+                </dd>
+              </div>
+              <div>
+                <dt>License</dt>
+                <dd>MIT</dd>
+              </div>
+            </dl>
           </Section>
         </div>
       </div>

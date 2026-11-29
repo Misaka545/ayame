@@ -86,7 +86,7 @@ src/
     useToasts.js          Toast queue (used for Undo)
     useConfirm.js         Shared confirm/alert dialog state
     useTheme.js           Light/dark theme
-    useLayout.js          Mobile breakpoint and sidebar swipe
+    useLayout.js          Breakpoints and the collapsible sidebar
   lib/
     db.js                 IndexedDB storage (items + history)
     items.js              Entry validation, timestamps, filtering, sorting

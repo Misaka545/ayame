@@ -1,44 +1,47 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
-const MOBILE_QUERY = '(max-width: 768px)';
-
-// True on phone-sized screens; follows window resizes.
-export function useIsMobile() {
-  const [isMobile, setIsMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches);
+/** True while the media query matches; follows window resizes. */
+export function useMediaQuery(query) {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
 
   useEffect(() => {
-    const mq = window.matchMedia(MOBILE_QUERY);
-    const onChange = (e) => setIsMobile(e.matches);
+    const mq = window.matchMedia(query);
+    const onChange = (e) => setMatches(e.matches);
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
-  }, []);
+  }, [query]);
 
-  return isMobile;
+  return matches;
 }
 
-/**
- * Touch handlers that open the sidebar on a right-swipe starting at the left
- * screen edge, and close it on a left-swipe.
- */
-export function useEdgeSwipe({ isOpen, onOpen, onClose }) {
-  const start = useRef(null);
-  const end = useRef(null);
+// Phone-sized screens get the bottom tab bar instead of the sidebar.
+export const useIsMobile = () => useMediaQuery('(max-width: 768px)');
 
-  return {
-    onTouchStart: (e) => {
-      end.current = null;
-      start.current = { x: e.targetTouches[0].clientX, y: e.targetTouches[0].clientY };
-    },
-    onTouchMove: (e) => {
-      end.current = { x: e.targetTouches[0].clientX, y: e.targetTouches[0].clientY };
-    },
-    onTouchEnd: () => {
-      if (!start.current || !end.current) return;
-      const dx = start.current.x - end.current.x;
-      const dy = start.current.y - end.current.y;
-      if (Math.abs(dx) <= Math.abs(dy)) return;
-      if (dx < -50 && start.current.x < 50) onOpen();
-      else if (dx > 50 && isOpen) onClose();
-    },
-  };
+const COLLAPSE_KEY = 'ayame-sidebar-collapsed';
+
+/**
+ * Sidebar collapsed to an icon rail: the user's choice (remembered), forced
+ * on windows too narrow for the full sidebar.
+ */
+export function useSidebarCollapsed() {
+  const narrow = useMediaQuery('(max-width: 1100px)');
+  const [chosen, setChosen] = useState(() => {
+    try {
+      return localStorage.getItem(COLLAPSE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggle = () =>
+    setChosen((c) => {
+      try {
+        localStorage.setItem(COLLAPSE_KEY, c ? '0' : '1');
+      } catch {
+        // just won't be remembered
+      }
+      return !c;
+    });
+
+  return { collapsed: narrow || chosen, toggle };
 }

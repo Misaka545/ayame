@@ -70,7 +70,7 @@ export default function DashboardView({ items, loading, onAdd, onOpenItem }) {
   }
 
   return (
-    <div className="fade-in" style={{ height: 'calc(100vh - 60px)', display: 'flex', flexDirection: 'column', margin: '0 -0.75rem', paddingBottom: 0 }}>
+    <div className="fade-in dashboard-viewport">
       {content}
     </div>
   );

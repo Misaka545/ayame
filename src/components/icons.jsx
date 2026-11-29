@@ -44,6 +44,10 @@ export const SettingsIcon = (p) => (
   </Icon>
 );
 
+export const SidebarIcon = (p) => (
+  <Icon {...p}><rect x="3" y="3" width="18" height="18" rx="2" /><line x1="9" y1="3" x2="9" y2="21" /></Icon>
+);
+
 export const SunIcon = (p) => (
   <Icon {...p}>
     <circle cx="12" cy="12" r="4" />

@@ -1,6 +1,18 @@
 /* ===== APP LAYOUT ===== */
+:root {
+  --titlebar-h: 0px; /* the desktop app draws its own title bar */
+  --sidebar-w: 232px;
+  --sidebar-rail-w: 72px;
+}
+
+.desktop-app {
+  --titlebar-h: 38px;
+}
+
 .app {
   min-height: 100vh;
+  padding-top: var(--titlebar-h);
+  box-sizing: border-box;
   background-color: var(--bg-main);
   color: var(--text-primary);
   padding-bottom: 4rem;
@@ -20,87 +32,6 @@
   .content-container {
     padding: 0 1rem;
   }
-}
-
-/* ===== HEADER (Sticky) ===== */
-.app-header {
-  position: sticky;
-  top: 0;
-  z-index: 100;
-  background: var(--bg-main);
-  border-bottom: 1px solid var(--border-light);
-  height: 60px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.header-content {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-}
-
-.header-content.desktop-header-layout {
-  justify-content: space-between;
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-.header-settings-btn {
-  width: 36px;
-  height: 36px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border-radius: 50%;
-  border: 1px solid var(--border-light);
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: var(--transition-smooth);
-}
-
-.header-settings-btn:hover {
-  border-color: var(--border-focus);
-  color: var(--text-primary);
-  transform: rotate(30deg);
-}
-
-/* Hamburger Button */
-.hamburger-btn {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  transform: translateY(-50%);
-  background: transparent;
-  border: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-  padding: 0.5rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: var(--transition-smooth);
-  border-radius: var(--radius-md);
-}
-
-.hamburger-btn:hover {
-  color: var(--surface-cream);
-  background: rgba(255,255,255,0.05);
-}
-
-.desktop-hamburger {
-  position: static;
-  transform: none;
-  padding: 0.5rem;
 }
 
 .theme-switch-wrapper {
@@ -436,7 +367,7 @@ html.scroll-locked {
 /* ===== FILTERS & SEARCH ===== */
 .controls-area {
   position: sticky;
-  top: 60px; /* sits directly under the 60px desktop header */
+  top: var(--titlebar-h); /* directly under the desktop app's title bar (0 in browsers) */
   z-index: 90;
   background: var(--bg-main);
   padding: 1rem 0 0.75rem;
@@ -451,7 +382,7 @@ html.scroll-locked {
 
 @media (max-width: 768px) {
   .controls-area {
-    top: 0; /* no header on phones */
+    top: var(--titlebar-h);
   }
 }
 
@@ -992,10 +923,6 @@ html.scroll-locked {
     padding: 0 0.75rem 5.5rem;
   }
 
-  .app-header {
-    margin: 0 -0.75rem 0 -0.75rem;
-    padding: 0.75rem 0.75rem;
-  }
 
   /* Stats: 2x2 grid on small screens */
   .stats-compact-row {
@@ -1017,7 +944,7 @@ html.scroll-locked {
   .controls-area {
     margin: 0 -0.75rem 1rem -0.75rem;
     padding: 0.75rem 0.75rem 1rem;
-    top: 0; /* Header was removed on mobile, stick to top */
+    top: var(--titlebar-h);
   }
 
   /* Discovery card: vertical stack */
@@ -1107,141 +1034,247 @@ html.scroll-locked {
   }
 }
 
-/* ===== SIDEBAR (DRAWER) ===== */
-.sidebar-overlay {
-  position: fixed;
-  top: 0; left: 0; right: 0; bottom: 0;
-  background: rgba(0, 0, 0, 0.65);
-  z-index: 1000;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 0.3s ease, visibility 0.3s ease;
+/* Dashboard fills the window below the title bar (and above the phone tab bar) */
+.dashboard-viewport {
+  height: calc(100vh - var(--titlebar-h));
+  display: flex;
+  flex-direction: column;
+  margin: 0 -0.75rem;
+  padding-bottom: 0;
 }
 
-.sidebar-overlay.visible {
-  opacity: 1;
-  visibility: visible;
+@media (max-width: 768px) {
+  .dashboard-viewport {
+    height: calc(100vh - var(--titlebar-h) - 60px);
+  }
+}
+
+/* ===== DESKTOP APP TITLE BAR ===== */
+.titlebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10000; /* above modal overlays so the window can always be moved/closed */
+  height: var(--titlebar-h);
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  background: var(--bg-main);
+  border-bottom: 1px solid var(--border-light);
+  user-select: none;
+  --wails-draggable: drag;
+}
+
+.titlebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding-left: 0.9rem;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.titlebar-brand img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+.titlebar-controls {
+  display: flex;
+  --wails-draggable: no-drag;
+}
+
+.titlebar-controls button {
+  width: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  cursor: default;
+  transition: background-color 0.12s, color 0.12s;
+}
+
+.titlebar-controls button:hover {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
+.titlebar-controls button:active {
+  background: var(--bg-input);
+}
+
+/* Windows' own close-button red */
+.titlebar-controls .titlebar-close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+
+.titlebar-controls .titlebar-close:active {
+  background: #b1281a;
+  color: #fff;
+}
+
+/* ===== SIDEBAR (desktop / tablet) ===== */
+.app.with-sidebar {
+  margin-left: var(--sidebar-w);
+  transition: margin-left 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.app.with-sidebar.sidebar-collapsed {
+  margin-left: var(--sidebar-rail-w);
 }
 
 .sidebar {
   position: fixed;
-  top: 0;
-  left: -280px;
-  width: 250px;
-  height: 100dvh;
-  background: #191a1c;
-  border-right: 1px solid var(--border-light);
-  z-index: 2000;
-  display: flex;
-  flex-direction: column;
-  transition: left 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-  box-shadow: 4px 0 24px rgba(0,0,0,0.3);
-}
-
-[data-theme='light'] .sidebar {
-  background: #fcfbf9;
-  box-shadow: 4px 0 24px rgba(0,0,0,0.08);
-}
-
-.sidebar.open {
+  top: var(--titlebar-h);
+  bottom: 0;
   left: 0;
-}
-
-.sidebar-header {
-  padding: 1.5rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border-bottom: 1px solid var(--border-light);
-}
-
-.sidebar-header h2 {
-  font-size: 1.25rem;
-  margin: 0;
-  color: var(--surface-cream);
-}
-
-.close-btn {
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: var(--transition-smooth);
-}
-
-.close-btn:hover {
-  color: var(--surface-cream);
-}
-
-.sidebar-links {
-  flex: 1;
-  padding: 1.5rem;
+  z-index: 200;
+  width: var(--sidebar-w);
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  overflow-y: auto;
+  gap: 0.25rem;
+  padding: 1rem 0.75rem 0.85rem;
+  box-sizing: border-box;
+  background: var(--bg-main);
+  border-right: 1px solid var(--border-light);
+  overflow: hidden;
+  transition: width 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.sidebar-tab {
+.sidebar.collapsed {
+  width: var(--sidebar-rail-w);
+}
+
+.sidebar-brand {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
+  gap: 0.6rem;
+  height: 40px;
+  padding: 0 9px;
+  margin-bottom: 0.75rem;
+  color: var(--surface-cream);
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+
+.sidebar-brand img {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  object-fit: contain;
+  border-radius: 7px;
+}
+
+.sidebar-add,
+.sidebar-item {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  height: 40px;
+  padding: 0 14px; /* centres the 19px icon in the 48px rail, so icons don't move on collapse */
+  border-radius: 10px;
   font-family: var(--font-sans);
-  font-size: 1rem;
-  font-weight: 500;
-  padding: 0.75rem 1rem;
-  border-radius: var(--radius-md);
+  font-size: 0.9rem;
+  white-space: nowrap;
   cursor: pointer;
-  transition: var(--transition-smooth);
   text-align: left;
 }
 
-.sidebar-tab:hover {
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--text-primary);
-}
-
-[data-theme='light'] .sidebar-tab:hover {
-  background: rgba(0, 0, 0, 0.03);
-}
-
-.sidebar-tab.active {
-  background: var(--surface-cream);
-  color: var(--bg-main);
-  font-weight: 600;
-}
-
-.sidebar-divider {
-  height: 1px;
-  background: var(--border-light);
-  margin: 0.5rem 0;
-}
-
-.sidebar-footer {
-  padding: 1rem 1.5rem;
-  border-top: 1px solid var(--border-light);
+.sidebar-add svg,
+.sidebar-item svg {
   flex-shrink: 0;
 }
 
-.sidebar-theme {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  width: 100%;
+.sidebar-add {
+  margin-bottom: 0.9rem;
+  background: var(--surface-cream);
+  border: none;
+  color: var(--text-inverse);
+  font-weight: 600;
+  transition: background-color 0.2s;
 }
 
-.theme-label {
-  font-family: var(--font-sans);
-  font-size: 0.9rem;
-  font-weight: 500;
+.sidebar-add:hover {
+  background: var(--surface-cream-dim);
+}
+
+.sidebar-item {
+  position: relative;
+  width: 100%;
+  background: transparent;
+  border: none;
   color: var(--text-secondary);
+  font-weight: 500;
+  transition: background-color 0.2s, color 0.2s;
+}
+
+.sidebar-item:hover {
+  background: var(--bg-input);
+  color: var(--text-primary);
+}
+
+.sidebar-item.active {
+  background: var(--bg-card);
+  color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px var(--border-light);
+}
+
+.sidebar-item.active::before {
+  content: '';
+  position: absolute;
+  left: -0.75rem;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--surface-cream);
+}
+
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border-light);
+}
+
+.sidebar-collapse {
+  color: var(--text-muted);
+}
+
+.sidebar-label {
+  transition: opacity 0.15s;
+}
+
+/* Icon rail: labels fade out, buttons become square */
+.sidebar.collapsed .sidebar-label {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Windows too narrow for the full sidebar always use the rail */
+@media (max-width: 1100px) {
+  .sidebar-collapse {
+    display: none;
+  }
 }
 
 /* ===== AUTH SCREEN ===== */
