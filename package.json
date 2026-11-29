@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "build:desktop": "vite build --outDir desktop/frontend/dist --emptyOutDir",
     "desktop:dev": "cd desktop && wails dev",
-    "desktop:build": "cd desktop && wails build -clean"
+    "desktop:build": "npm run build:desktop && cd desktop && wails build -clean -s"
   },
   "dependencies": {
     "clsx": "^2.1.1",
