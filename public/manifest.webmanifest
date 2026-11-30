@@ -1,7 +1,7 @@
 {
   "name": "Ayame",
   "short_name": "Ayame",
-  "description": "Minimalist Anime & Manga tracking with Cloud Sync",
+  "description": "Minimalist offline tracker for anime, manga, movies and books",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#191a1c",

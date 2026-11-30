@@ -1,63 +1,120 @@
-import { useState, useRef, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import WindowFrame from './WindowFrame';
 import { compressAndEncodeImage } from '../utils/imageCompressor';
+import { lockScroll } from '../lib/smoothScroll';
+import { useItemHistory } from '../hooks/useHistory';
+import { formatRelativeTime } from '../lib/history';
+import { normalizeTags } from '../lib/tags';
+import { parseLength, progressInfo } from '../lib/items';
+import TotalField from './TotalField';
+import { openExternal } from '../lib/platform';
+import { useCoverColor } from '../lib/coverColor';
+import { ExternalLink, Pencil, Trash2 } from 'lucide-react';
+import { CloseIcon } from './icons';
+import TagInput from './TagInput';
+import './EntryForm.css'; // shared form fields and chips
 import './TrackerItem.css';
 
-export default function TrackerItem({ item, onUpdate, onDelete }) {
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [notes, setNotes] = useState(item.notes || '');
-  const [isEditing, setIsEditing] = useState(false);
-  const [editTitle, setEditTitle] = useState(item.title);
-  const [editAlias, setEditAlias] = useState(item.alias || '');
-  const [editType, setEditType] = useState(item.type);
-  const [editTotal, setEditTotal] = useState(item.total || '');
-  const [editCoverUrl, setEditCoverUrl] = useState(item.coverUrl || '');
+const MEDIA_TYPES = [
+  { value: 'anime', label: 'Anime' },
+  { value: 'manga', label: 'Manga' },
+  { value: 'movie', label: 'Movie' },
+  { value: 'magazine', label: 'Magazine' },
+  { value: 'book', label: 'Book' },
+];
+const READ_TYPES = ['manga', 'magazine', 'book'];
 
-  const progress = item.total ? Math.min((item.current / item.total) * 100, 100) : 0;
-  const isCompleted = item.total && item.current >= item.total;
-  const typeLabel = item.type === 'anime' ? 'Anime' : 'Manga';
-  const hasPushedState = useRef(false);
+// Unit shown next to progress numbers: [short, long]
+const UNITS = {
+  anime: ['ep', 'episodes'],
+  manga: ['ch', 'chapters'],
+  magazine: ['iss', 'issues'],
+  book: ['vol', 'volumes'],
+  movie: ['', 'parts'],
+};
 
-  useEffect(() => {
-    if (isExpanded || isEditing) {
-      if (!hasPushedState.current) {
-        window.history.pushState({ modalOpen: item.id }, '');
-        hasPushedState.current = true;
-      }
-      const handlePopState = () => {
-        setIsExpanded(false);
-        setIsEditing(false);
-        hasPushedState.current = false;
-      };
-      window.addEventListener('popstate', handlePopState);
-      return () => {
-        window.removeEventListener('popstate', handlePopState);
-      };
-    } else {
-      hasPushedState.current = false;
-    }
-  }, [isExpanded, isEditing, item.id]);
+const STATUS_ORDER = ['watching', 'planned', 'completed', 'on-hold', 'dropped'];
 
-  const closeModal = () => {
-    setIsExpanded(false);
-    setIsEditing(false);
-    if (hasPushedState.current && window.history.state?.modalOpen === item.id) {
-      window.history.back();
-    }
-    hasPushedState.current = false;
-  };
+function statusLabel(status, isRead) {
+  switch (status) {
+    case 'watching': return isRead ? 'Reading' : 'Watching';
+    case 'planned': return isRead ? 'Plan to read' : 'Plan to watch';
+    case 'completed': return 'Completed';
+    case 'on-hold': return 'On hold';
+    case 'dropped': return 'Dropped';
+    default: return 'Watching';
+  }
+}
 
-  const [isPop, setIsPop] = useState(false);
-  const [isEditingCurrent, setIsEditingCurrent] = useState(false);
-  const [editCurrentValue, setEditCurrentValue] = useState(item.current || 0);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+const formatDate = (iso) =>
+  iso ? new Date(iso).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' }) : null;
 
-  const titleRef = useRef(null);
-  const modalTitleRef = useRef(null);
+const Star = ({ size = 12, filled = true }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
+    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26" />
+  </svg>
+);
+
+function Cover({ item, className }) {
+  return (
+    <div className={className}>
+      {item.coverUrl ? (
+        <img src={item.coverUrl} alt="" loading="lazy" decoding="async" />
+      ) : (
+        <span className="cover-fallback heading-serif" aria-hidden="true">{item.title.charAt(0).toUpperCase()}</span>
+      )}
+    </div>
+  );
+}
+
+// Drawn rather than typed: text "−"/"+" sit off-centre in most fonts
+const StepGlyph = ({ plus = false }) => (
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+    <line x1="2.5" y1="7" x2="11.5" y2="7" />
+    {plus && <line x1="7" y1="2.5" x2="7" y2="11.5" />}
+  </svg>
+);
+
+// Right side of a card's progress line
+function ProgressTag({ info }) {
+  if (info.total) return <span className="progress-pct">{Math.round(info.pct)}%</span>;
+  if (info.released) {
+    return info.caughtUp
+      ? <span className="progress-tag">Caught up</span>
+      : <span className="progress-pct">{info.behind} new</span>;
+  }
+  if (info.ongoing) return <span className="progress-tag">Ongoing</span>;
+  return null;
+}
+
+function Stepper({ item, onStep, large = false }) {
+  const atMax = item.total && item.current >= item.total;
+  return (
+    <div className={`stepper ${large ? 'stepper-large' : ''}`} onClick={(e) => e.stopPropagation()}>
+      <button type="button" onClick={() => onStep(-1)} disabled={item.current <= 0} aria-label="One less">
+        <StepGlyph />
+      </button>
+      <button type="button" onClick={() => onStep(1)} disabled={atMax} aria-label="One more">
+        <StepGlyph plus />
+      </button>
+    </div>
+  );
+}
+
+export default function TrackerItem({ item, onUpdate, onDelete, tagSuggestions = [] }) {
+  const [mode, setMode] = useState(null); // null | 'view' | 'edit'
+  const isOpen = mode !== null;
+
+  const typeLabel = MEDIA_TYPES.find((t) => t.value === item.type)?.label || 'Anime';
+  const isRead = READ_TYPES.includes(item.type);
+  const [unitShort, unitLong] = UNITS[item.type] || UNITS.anime;
+  const info = progressInfo(item);
+  const progress = info.pct ?? 0;
+  const status = STATUS_ORDER.includes(item.status) ? item.status : 'watching';
+
+  // Progress bar fills in the first time the card is on screen
   const cardRef = useRef(null);
   const [isVisible, setIsVisible] = useState(false);
-
   useEffect(() => {
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -66,402 +123,558 @@ export default function TrackerItem({ item, onUpdate, onDelete }) {
           observer.disconnect();
         }
       },
-      { threshold: 0.1, rootMargin: '50px' }
+      { threshold: 0.4 }
     );
     if (cardRef.current) observer.observe(cardRef.current);
     return () => observer.disconnect();
   }, []);
-  const [isOverflowing, setIsOverflowing] = useState(false);
-  const [isModalOverflowing, setIsModalOverflowing] = useState(false);
+
+  // The back button (or Android back gesture) closes the detail view
+  const pushedState = useRef(false);
+  useEffect(() => {
+    if (!isOpen) {
+      pushedState.current = false;
+      return;
+    }
+    if (!pushedState.current) {
+      window.history.pushState({ modalOpen: item.id }, '');
+      pushedState.current = true;
+    }
+    const onPop = () => {
+      pushedState.current = false;
+      setMode(null);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [isOpen, item.id]);
 
   useEffect(() => {
-    if (titleRef.current) {
-      setIsOverflowing(titleRef.current.scrollWidth > titleRef.current.clientWidth);
-    }
-  }, [item.title]);
+    if (!isOpen) return;
+    return lockScroll();
+  }, [isOpen]);
+
+  const close = () => {
+    setMode(null);
+    if (pushedState.current && window.history.state?.modalOpen === item.id) window.history.back();
+    pushedState.current = false;
+  };
+
+  const step = (delta) => {
+    const next = Math.max(0, item.current + delta);
+    const capped = item.total ? Math.min(next, item.total) : next;
+    if (capped === item.current) return;
+    // Reading past the "out so far" count means more has come out
+    const released = info.released && capped > info.released ? capped : item.released;
+    onUpdate({ ...item, current: capped, ...(info.released ? { released } : {}) });
+  };
+
+  const openCard = () => setMode('view');
+
+  return (
+    <>
+      <article
+        ref={cardRef}
+        className={`lib-card status-${status}`}
+        onClick={openCard}
+        onKeyDown={(e) => {
+          if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            openCard();
+          }
+        }}
+        tabIndex={0}
+        aria-label={`${item.title}, ${statusLabel(status, isRead)}, ${item.current}${info.denom ? ` of ${info.denom}${info.released ? ' so far' : ''}` : ''} ${unitLong}`}
+      >
+        <Cover item={item} className="lib-card-cover" />
+
+        <div className="lib-card-body">
+          <div className="lib-card-meta">
+            <span className="status-label"><span className="status-dot" />{statusLabel(status, isRead)}</span>
+            <span className="meta-sep" aria-hidden="true">·</span>
+            <span>{typeLabel}</span>
+            {item.rating > 0 && (
+              <span className="lib-card-rating" aria-label={`Rated ${item.rating} of 5`}>
+                <Star size={11} />{item.rating}
+              </span>
+            )}
+          </div>
+
+          <h3 className="lib-card-title" title={item.title}>{item.title}</h3>
+
+          {/* Whatever doesn't fit is clipped here, so cards never grow */}
+          <div className="lib-card-extra">
+            {item.alias && <p className="lib-card-alias" title={item.alias}>{item.alias}</p>}
+            {item.tags?.length > 0 && (
+              <ul className="lib-card-tags" aria-label="Tags">
+                {item.tags.slice(0, 3).map((t) => <li key={t}>{t}</li>)}
+                {item.tags.length > 3 && <li className="more">+{item.tags.length - 3}</li>}
+              </ul>
+            )}
+          </div>
+
+          <div className="lib-card-progress">
+            <div className="lib-card-progress-text">
+              <div className="progress-line">
+                <span className="progress-count">
+                  <strong>{item.current}</strong>
+                  {info.denom && <span className="progress-total"> / {info.denom}{info.released ? '+' : ''}</span>}
+                  {unitShort && <span className="progress-unit"> {unitShort}</span>}
+                </span>
+                <ProgressTag info={info} />
+              </div>
+              <div className={`progress-track ${info.denom ? '' : 'is-open'}`} aria-hidden="true">
+                {info.denom && <span style={{ width: `${isVisible ? progress : 0}%` }} />}
+              </div>
+            </div>
+            <Stepper item={item} onStep={step} />
+          </div>
+        </div>
+      </article>
+
+      {isOpen && createPortal(
+        <div className="modal-overlay detail-overlay" onClick={close}>
+          <div
+            className={`entry-detail fade-in status-${status}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`detail-title-${item.id}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {mode === 'edit' ? (
+              <EditPanel
+                item={item}
+                tagSuggestions={tagSuggestions}
+                onCancel={() => setMode('view')}
+                onSave={(changes) => {
+                  onUpdate({ ...item, ...changes });
+                  setMode('view');
+                }}
+              />
+            ) : (
+              <DetailPanel
+                item={item}
+                status={status}
+                isRead={isRead}
+                typeLabel={typeLabel}
+                unitLong={unitLong}
+                progress={progress}
+                info={info}
+                onUpdate={onUpdate}
+                onStep={step}
+                onClose={close}
+                onEdit={() => setMode('edit')}
+                onDelete={() => {
+                  close();
+                  onDelete(item.id); // undoable from the toast, so no confirm dialog
+                }}
+              />
+            )}
+          </div>
+        </div>,
+        document.body
+      )}
+    </>
+  );
+}
+
+function DetailPanel({ item, status, isRead, typeLabel, unitLong, progress, info, onUpdate, onStep, onClose, onEdit, onDelete }) {
+  const [notes, setNotes] = useState(item.notes || '');
+  const [savedNotes, setSavedNotes] = useState(item.notes || '');
+  // Follow changes made elsewhere (another device, undo)
+  if ((item.notes || '') !== savedNotes) {
+    setSavedNotes(item.notes || '');
+    setNotes(item.notes || '');
+  }
+  const [notesState, setNotesState] = useState(null); // null | 'saved'
+  const [editingCount, setEditingCount] = useState(false);
+  const [countDraft, setCountDraft] = useState(String(item.current));
+  const activity = useItemHistory(item.id, true);
+  const coverRgb = useCoverColor(item.coverUrl);
 
   useEffect(() => {
-    if (isExpanded && modalTitleRef.current) {
-      setIsModalOverflowing(modalTitleRef.current.scrollWidth > modalTitleRef.current.clientWidth);
-    }
-  }, [item.title, isExpanded]);
+    const onKey = (e) => e.key === 'Escape' && !e.defaultPrevented && onClose();
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
-  const handleCurrentSubmit = () => {
-    let num = parseInt(editCurrentValue, 10);
-    if (isNaN(num) || num < 0) num = 0;
-    if (item.total && num > item.total) num = item.total;
-    
-    if (num !== item.current) {
-      onUpdate({ ...item, current: num });
-    }
-    setIsEditingCurrent(false);
-  };
-
-  const handleIncrement = (e) => {
-    e.stopPropagation();
-    const newCurrent = item.total ? Math.min(item.current + 1, item.total) : item.current + 1;
-    onUpdate({ ...item, current: newCurrent });
-    
-    setIsPop(false);
-    setTimeout(() => setIsPop(true), 10);
-  };
-
-  const handleDecrement = (e) => {
-    e.stopPropagation();
-    if (item.current > 0) {
-      onUpdate({ ...item, current: item.current - 1 });
-    }
-  };
-
-  const handleStatusChange = (status) => {
-    onUpdate({ ...item, status });
-  };
-
-  const handleRating = (rating) => {
-    onUpdate({ ...item, rating: item.rating === rating ? 0 : rating });
-  };
-
-  const handleSaveNotes = () => {
+  const saveNotes = () => {
+    if (notes === (item.notes || '')) return;
     onUpdate({ ...item, notes });
+    setNotesState('saved');
+    setTimeout(() => setNotesState(null), 1800);
   };
 
-  const handleDelete = () => {
-    setShowDeleteConfirm(true);
+  const commitCount = () => {
+    let n = parseInt(countDraft, 10);
+    if (!Number.isFinite(n) || n < 0) n = 0;
+    if (item.total && n > item.total) n = item.total;
+    if (n !== item.current) onUpdate({ ...item, current: n });
+    setEditingCount(false);
   };
 
-  const handleSaveEdit = () => {
-    onUpdate({
-      ...item,
-      title: editTitle.trim(),
-      alias: editAlias.trim(),
-      type: editType,
-      total: editTotal ? parseInt(editTotal, 10) : null,
-      coverUrl: editCoverUrl.trim()
+  const remaining = info.total ? Math.max(0, info.total - item.current) : null;
+  const lengthText = info.total
+    ? `${info.total} ${unitLong}`
+    : info.ongoing
+      ? info.released ? `${info.released}+ so far` : 'Still releasing'
+      : 'Not set';
+  const details = [
+    ['Type', typeLabel],
+    ['Length', lengthText],
+    ['Added', formatDate(item.createdAt)],
+    ['Started', formatDate(item.startedAt)],
+    ['Finished', formatDate(item.completedAt)],
+    ['Last updated', item.updatedAt ? formatRelativeTime(item.updatedAt) : null],
+  ].filter(([, v]) => v);
+
+  // Header tint taken from the cover; neutral when there is no cover
+  const heroStyle = coverRgb ? { '--cover-rgb': coverRgb.join(', ') } : undefined;
+
+  return (
+    <>
+      {/* Tint sits behind the scroller, so the scrollbar lies on it too */}
+      <div className={`media-backdrop ${coverRgb ? 'has-tint' : ''}`} style={heroStyle} aria-hidden="true" />
+      <button type="button" className="detail-close" onClick={onClose} aria-label="Close">
+        <CloseIcon size={18} />
+      </button>
+
+      <div className="media-scroll">
+        <header className="media-hero">
+          <div className="media-hero-inner">
+            <Cover item={item} className="media-cover" />
+            <div className="media-heading">
+              <div className="media-chips">
+                <span className="media-chip">{typeLabel}</span>
+                <span className={`media-chip status-${status}`}>
+                  <span className="status-dot" />
+                  {statusLabel(status, isRead)}
+                </span>
+                {info.ongoing && <span className="media-chip">Releasing</span>}
+              </div>
+              <h2 className="detail-title media-title" id={`detail-title-${item.id}`}>{item.title}</h2>
+              {item.alias && <p className="media-alias">{item.alias}</p>}
+              <dl className="media-quick">
+                <div>
+                  <dt>Progress</dt>
+                  <dd>{item.current}{info.denom && <span> / {info.denom}{info.released ? '+' : ''}</span>}</dd>
+                </div>
+                <div>
+                  <dt>Rating</dt>
+                  <dd>{item.rating ? <>{item.rating}<span> / 5</span></> : '—'}</dd>
+                </div>
+                {item.createdAt && (
+                  <div>
+                    <dt>Added</dt>
+                    <dd>{formatDate(item.createdAt)}</dd>
+                  </div>
+                )}
+              </dl>
+              {/* Actions live with the title, so there's no detached footer */}
+              <div className="media-actions">
+                <button type="button" className="detail-btn primary" onClick={onEdit}>
+                  <Pencil size={15} strokeWidth={2} aria-hidden="true" />
+                  Edit details
+                </button>
+                {item.anilistUrl && (
+                  <button type="button" className="detail-btn" onClick={() => openExternal(item.anilistUrl)}>
+                    <ExternalLink size={15} strokeWidth={2} aria-hidden="true" />
+                    AniList
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="detail-btn icon danger"
+                  onClick={onDelete}
+                  aria-label="Remove from library"
+                  title="Remove from library"
+                >
+                  <Trash2 size={16} strokeWidth={2} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <div className="media-body">
+          <div className="media-main">
+            <section className="detail-progress" aria-label="Progress">
+              <div className="detail-progress-top">
+                <div className="detail-count">
+                  {editingCount ? (
+                    <input
+                      className="detail-count-input"
+                      inputMode="numeric"
+                      autoFocus
+                      value={countDraft}
+                      onChange={(e) => setCountDraft(e.target.value.replace(/[^0-9]/g, ''))}
+                      onBlur={commitCount}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') commitCount();
+                        if (e.key === 'Escape') {
+                          e.preventDefault();
+                          setEditingCount(false);
+                        }
+                      }}
+                      aria-label="Progress"
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className="detail-count-value"
+                      onClick={() => {
+                        setCountDraft(String(item.current));
+                        setEditingCount(true);
+                      }}
+                      title="Type a number"
+                    >
+                      {item.current}
+                    </button>
+                  )}
+                  <span className="detail-count-total">
+                    {info.denom ? `/ ${info.denom}${info.released ? '+' : ''} ${unitLong}` : `${unitLong} so far`}
+                  </span>
+                </div>
+                <Stepper item={item} onStep={onStep} large />
+              </div>
+              <div className={`progress-track progress-track-large ${info.denom ? '' : 'is-open'}`} aria-hidden="true">
+                {info.denom && <span style={{ width: `${progress}%` }} />}
+              </div>
+              <p className="detail-progress-note">
+                {info.total ? (
+                  remaining === 0 ? 'All done' : `${Math.round(progress)}% · ${remaining} ${unitLong} to go`
+                ) : info.released ? (
+                  info.caughtUp
+                    ? 'Caught up with the latest release'
+                    : `${info.behind} ${unitLong} behind the latest release`
+                ) : (
+                  <>
+                    {info.ongoing ? 'Still releasing.' : 'Length not set.'}{' '}
+                    <button type="button" className="inline-link" onClick={onEdit}>
+                      {info.ongoing ? `Add how many ${unitLong} are out` : 'Set the total'}
+                    </button>
+                  </>
+                )}
+              </p>
+            </section>
+
+            <section className="detail-section">
+              <h3 className="detail-label">Status</h3>
+              <div className="detail-status" role="radiogroup" aria-label="Status">
+                {STATUS_ORDER.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="radio"
+                    aria-checked={status === key}
+                    className={`detail-status-btn status-${key} ${status === key ? 'active' : ''}`}
+                    onClick={() => onUpdate({ ...item, status: key })}
+                  >
+                    <span className="status-dot" />
+                    {statusLabel(key, isRead)}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="detail-section">
+              <h3 className="detail-label">Your rating</h3>
+              <div className="detail-rating" role="radiogroup" aria-label="Rating">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    role="radio"
+                    aria-checked={item.rating === n}
+                    aria-label={`${n} star${n > 1 ? 's' : ''}`}
+                    className={n <= item.rating ? 'on' : ''}
+                    onClick={() => onUpdate({ ...item, rating: item.rating === n ? 0 : n })}
+                  >
+                    <Star size={22} filled={n <= item.rating} />
+                  </button>
+                ))}
+                <span className="detail-rating-text">{item.rating ? `${item.rating} / 5` : 'Not rated'}</span>
+              </div>
+            </section>
+
+            <section className="detail-section">
+              <h3 className="detail-label">
+                Notes
+                {notesState === 'saved' && <span className="detail-saved">Saved</span>}
+              </h3>
+              <textarea
+                className="elegant-textarea"
+                placeholder="Thoughts, where you left off, favourite moments…"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                onBlur={saveNotes}
+                rows={4}
+              />
+            </section>
+          </div>
+
+          <aside className="media-side">
+            <section className="media-panel">
+              <h3 className="detail-label">Details</h3>
+              <dl className="media-details">
+                {details.map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              {item.tags?.length > 0 && (
+                <ul className="lib-card-tags media-tags" aria-label="Tags">
+                  {item.tags.map((t) => <li key={t}>{t}</li>)}
+                </ul>
+              )}
+            </section>
+
+            <section className="media-panel">
+              <h3 className="detail-label">Recent activity</h3>
+              {activity.length > 0 ? (
+                <ul className="detail-activity">
+                  {activity.slice(0, 6).map((r) => (
+                    <li key={r.id}>
+                      <span className="detail-activity-change">
+                        {r.to > r.from ? '+' : '−'}{Math.abs(r.to - r.from)}
+                      </span>
+                      <span className="detail-activity-range">{r.from} → {r.to}</span>
+                      <span className="detail-activity-time">{formatRelativeTime(r.at)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="media-empty">Progress you log shows up here.</p>
+              )}
+            </section>
+          </aside>
+        </div>
+      </div>
+
+    </>
+  );
+}
+
+function EditPanel({ item, tagSuggestions, onCancel, onSave }) {
+  const [title, setTitle] = useState(item.title);
+  const [alias, setAlias] = useState(item.alias || '');
+  const [type, setType] = useState(item.type);
+  const [total, setTotal] = useState(item.total ? String(item.total) : '');
+  const [ongoing, setOngoing] = useState(!item.total && !!item.ongoing);
+  const [released, setReleased] = useState(item.released ? String(item.released) : '');
+  const [coverUrl, setCoverUrl] = useState(item.coverUrl || '');
+  const [tags, setTags] = useState(item.tags || []);
+  const [coverError, setCoverError] = useState(null);
+
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && !e.defaultPrevented && onCancel();
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onCancel]);
+
+  const save = () => {
+    if (!title.trim()) return;
+    const length = parseLength({ ongoing, total, released });
+    onSave({
+      title: title.trim(),
+      alias: alias.trim(),
+      type,
+      ...length,
+      current: length.total ? Math.min(item.current || 0, length.total) : item.current,
+      coverUrl: coverUrl.trim(),
+      tags: normalizeTags(tags),
     });
-    setIsEditing(false);
-    setIsExpanded(true);
   };
 
-  const handleCancelEdit = () => {
-    setEditTitle(item.title);
-    setEditAlias(item.alias || '');
-    setEditType(item.type);
-    setEditTotal(item.total || '');
-    setEditCoverUrl(item.coverUrl || '');
-    setIsEditing(false);
-    setIsExpanded(true);
-  };
-
-  const handleImageUpload = async (e) => {
+  const upload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     try {
-      const base64Url = await compressAndEncodeImage(file);
-      setEditCoverUrl(base64Url);
+      setCoverUrl(await compressAndEncodeImage(file));
+      setCoverError(null);
     } catch (err) {
       console.error(err);
-      alert('Failed to process image');
+      setCoverError(err?.message === 'Image is too large even after compression'
+        ? 'This image is too large. Please choose a smaller one.'
+        : 'That image could not be used.');
     }
-  };
-
-  const statusConfig = {
-    watching: { label: item.type === 'manga' ? 'Reading' : 'Watching' },
-    planned: { label: item.type === 'manga' ? 'Plan to Read' : 'Plan to Watch' },
-    completed: { label: 'Completed' },
-    'on-hold': { label: 'On Hold' },
-    dropped: { label: 'Dropped' },
-  };
-
-  const currentStatus = statusConfig[item.status] || statusConfig.watching;
-  
-  const renderEditForm = () => (
-      <div className="edit-mode-card fade-in" style={{ padding: '1.5rem' }}>
-        <div className="form-group">
-          <label className="elegant-label">Title</label>
-          <input
-            className="elegant-input"
-            value={editTitle}
-            onChange={(e) => setEditTitle(e.target.value)}
-            autoFocus
-          />
-        </div>
-
-        <div className="form-group">
-          <label className="elegant-label">Alias</label>
-          <input
-            className="elegant-input"
-            value={editAlias}
-            onChange={(e) => setEditAlias(e.target.value)}
-            placeholder="Alternative name..."
-          />
-        </div>
-        
-        <div className="form-group">
-          <label className="elegant-label">Cover Image</label>
-          <div className="image-upload-container">
-            <label htmlFor={`edit-entry-cover-${item.id}`} className={`image-upload-box ${editCoverUrl ? 'has-image' : ''}`}>
-              {editCoverUrl ? (
-                <img src={editCoverUrl} alt="Preview" className="upload-preview" />
-              ) : (
-                <div className="upload-placeholder">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
-                    <polyline points="21 15 16 10 5 21"></polyline>
-                  </svg>
-                  <span>Tap to update cover</span>
-                </div>
-              )}
-            </label>
-            <input
-              id={`edit-entry-cover-${item.id}`}
-              type="file"
-              accept="image/*"
-              onChange={handleImageUpload}
-              className="hidden-file-input"
-            />
-          </div>
-        </div>
-
-        <div className="form-row-split split-mini">
-          <div className="form-group">
-            <label className="elegant-label">Type</label>
-            <div className="toggle-pill-group">
-              <button
-                className={`toggle-pill ${editType === 'anime' ? 'active' : ''}`}
-                onClick={() => setEditType('anime')}
-              >
-                Anime
-              </button>
-              <button
-                className={`toggle-pill ${editType === 'manga' ? 'active' : ''}`}
-                onClick={() => setEditType('manga')}
-              >
-                Manga
-              </button>
-            </div>
-          </div>
-          <div className="form-group">
-            <label className="elegant-label">Total</label>
-            <div className="custom-number-wrapper">
-              <input
-                className="elegant-input number-input"
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                min="1"
-                placeholder="?"
-                value={editTotal}
-                onChange={(e) => setEditTotal(e.target.value)}
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="edit-actions" style={{ paddingTop: '1rem', marginTop: '1rem', borderTop: '1px solid var(--border-light)' }}>
-          <button className="btn-primary mini-btn" onClick={handleSaveEdit}>Save Changes</button>
-          <button className="btn-secondary mini-btn" onClick={handleCancelEdit}>Cancel</button>
-        </div>
-      </div>
-  );
-
-  const itemGlowStyle = {};
-
-  const renderHeader = (isModal = false) => {
-    const ref = isModal ? modalTitleRef : titleRef;
-    const overflowing = isModal ? isModalOverflowing : isOverflowing;
-
-    return (
-      <div className={`item-main ${isModal ? 'is-modal' : ''}`} onClick={() => { if(!isModal) setIsExpanded(true); }}>
-        <div className="item-cover-wrapper">
-          {item.coverUrl ? (
-            <img src={item.coverUrl} alt={item.title} className="item-cover-img" />
-          ) : (
-            <div className="item-cover-fallback heading-serif">{item.title.charAt(0).toUpperCase()}</div>
-          )}
-        </div>
-
-        <div className="item-content">
-          <div className="item-meta-top">
-            <span className="item-type">{typeLabel}</span>
-            <div className="dot-divider"></div>
-            <span className="item-status">{currentStatus.label}</span>
-          </div>
-          
-          <h3 className="item-title heading-serif" title={item.title} ref={ref}>
-            <span className={overflowing ? "item-title-scroll" : ""}>
-              {item.title}
-            </span>
-          </h3>
-          {item.alias && <div className="item-alias">{item.alias}</div>}
-          
-          {item.rating > 0 && (
-            <div className="item-rating view-stars">
-              {[...Array(item.rating)].map((_, i) => (
-                <svg key={i} width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26"></polygon>
-                </svg>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="item-controls" onClick={(e) => e.stopPropagation()}>
-          <div className="counter-display">
-            {isEditingCurrent ? (
-              <input
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                className="counter-input"
-                autoFocus
-                value={editCurrentValue}
-                onChange={(e) => setEditCurrentValue(e.target.value)}
-                onBlur={handleCurrentSubmit}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleCurrentSubmit();
-                  if (e.key === 'Escape') {
-                    setEditCurrentValue(item.current);
-                    setIsEditingCurrent(false);
-                  }
-                }}
-                onClick={(e) => e.stopPropagation()}
-              />
-            ) : (
-              <span 
-                className={`counter-current ${isPop ? 'count-pop' : ''}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setEditCurrentValue(item.current);
-                  setIsEditingCurrent(true);
-                }}
-                title="Click to edit"
-              >
-                {item.current}
-              </span>
-            )}
-            <span className="counter-divider">/</span>
-            <span className="counter-total">{item.total ? item.total : '—'}</span>
-          </div>
-          <div className="counter-actions">
-            <button className="counter-btn" onClick={handleDecrement} disabled={item.current === 0}>−</button>
-            <button className="counter-btn" onClick={handleIncrement} disabled={isCompleted}>+</button>
-          </div>
-        </div>
-      </div>
-    );
   };
 
   return (
     <>
-      <div 
-        ref={cardRef}
-        className={`elegant-item scroll-animate ${isVisible ? 'is-visible' : ''} ${isCompleted ? 'completed' : ''}`}
-      >
-        {renderHeader(false)}
+      <header className="edit-header">
+        <h2 className="detail-title" id={`detail-title-${item.id}`}>Edit details</h2>
+        <button type="button" className="detail-close static" onClick={onCancel} aria-label="Back to details">
+          <CloseIcon size={18} />
+        </button>
+      </header>
 
-        <div className="progress-container">
-          <div className="progress-bar-bg">
-            <div className="progress-bar-fill" style={{ width: `${progress}%` }}></div>
-          </div>
-        </div>
-      </div>
-
-      {/* Expanded State Modal */}
-      {(isExpanded || isEditing) && createPortal(
-        <div className="modal-overlay" onClick={closeModal}>
-          <div className={`modal-content fade-in ${isCompleted && !isEditing ? 'completed' : ''}`} onClick={(e) => e.stopPropagation()} style={{ maxWidth: '450px', width: '100%', padding: 0, background: 'var(--bg-main)', boxShadow: '0 10px 40px rgba(0,0,0,0.4)', border: '1px solid var(--border-focus)', cursor: 'default' }}>
-            {isEditing ? renderEditForm() : (
-              <>
-                {renderHeader(true)}
-                  <div className="progress-container">
-                    <div className="progress-bar-bg">
-                      <div className="progress-bar-fill" style={{ width: `${progress}%` }}></div>
-                    </div>
-                  </div>
-                <div className="item-expanded" style={{ borderTop: '1px solid var(--border-light)', marginTop: 0, paddingTop: '1.5rem' }}>
-              <div className="expanded-section" style={{ marginTop: 0 }}>
-                <label className="expanded-label">Status</label>
-                <div className="expanded-pills">
-                  {Object.entries(statusConfig).map(([key, val]) => (
-                    <button
-                      key={key}
-                      className={`sub-pill-btn ${item.status === key ? 'active' : ''}`}
-                      onClick={() => handleStatusChange(key)}
-                    >
-                      {val.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="expanded-section">
-                <label className="expanded-label">Rating</label>
-                <div className="rating-dots">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <button
-                      key={star}
-                      className={`rating-star-btn ${star <= item.rating ? 'active' : ''}`}
-                      onClick={() => handleRating(star)}
-                    >
-                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26"></polygon>
-                      </svg>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="expanded-section">
-                <label className="expanded-label">Notes</label>
-                <textarea
-                  className="elegant-textarea"
-                  placeholder="Add your thoughts here..."
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  onBlur={handleSaveNotes}
-                  rows={2}
-                />
-              </div>
-
-                <div className="expanded-footer">
-                  <button className="edit-btn" onClick={() => { setIsExpanded(false); setIsEditing(true); }}>Edit Info</button>
-                  <button className="delete-btn" onClick={() => setShowDeleteConfirm(true)}>Remove from List</button>
-                </div>
-              </div>
-             </>
-            )}
-          </div>
-        </div>,
-        document.body
-      )}
-      {/* Delete Confirmation Modal */}
-      {showDeleteConfirm && createPortal(
-        <div className="modal-overlay" onClick={() => setShowDeleteConfirm(false)} style={{ zIndex: 100000 }}>
-          <div className="modal-content fade-in" onClick={e => e.stopPropagation()} style={{ maxWidth: '360px', width: '90%', background: 'var(--bg-main)', padding: '1.5rem', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-focus)', boxShadow: '0 10px 40px rgba(0,0,0,0.5)' }}>
-            <p style={{ color: 'var(--surface-cream)', marginBottom: '2rem', fontSize: '1rem', lineHeight: '1.5', textAlign: 'left' }}>
-              Delete <strong>{item.title}</strong> from collection?
-            </p>
-            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
-              <button 
-                className="btn-secondary" 
-                onClick={() => setShowDeleteConfirm(false)}
-                style={{ padding: '0.5rem 1.25rem', background: 'transparent', border: '1px solid var(--border-light)', borderRadius: 'var(--radius-pill)', color: 'var(--text-secondary)' }}
-              >
-                Cancel
-              </button>
-              <button 
-                className="btn-primary" 
-                onClick={() => { setShowDeleteConfirm(false); closeModal(); onDelete(item.id); }}
-                style={{ padding: '0.5rem 1.25rem', background: 'rgba(239, 68, 68, 0.15)', color: '#ef4444', fontWeight: '600', border: '1px solid rgba(239, 68, 68, 0.4)', borderRadius: 'var(--radius-pill)' }}
-              >
-                Delete
-              </button>
+      <form className="detail-body edit-body" onSubmit={(e) => { e.preventDefault(); save(); }}>
+        <div className="edit-cover-row">
+          <label htmlFor={`edit-cover-${item.id}`} className="edit-cover" title="Change cover">
+            {coverUrl ? <img src={coverUrl} alt="" /> : <span className="cover-fallback heading-serif">{(title || '?').charAt(0).toUpperCase()}</span>}
+            <span className="edit-cover-hint">Change</span>
+          </label>
+          <input id={`edit-cover-${item.id}`} type="file" accept="image/*" onChange={upload} className="hidden-file-input" />
+          <div className="edit-cover-fields">
+            <div className="form-group">
+              <label className="elegant-label" htmlFor={`edit-title-${item.id}`}>Title</label>
+              <input id={`edit-title-${item.id}`} className="elegant-input" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
+            </div>
+            <div className="form-group">
+              <label className="elegant-label" htmlFor={`edit-alias-${item.id}`}>Alias</label>
+              <input id={`edit-alias-${item.id}`} className="elegant-input" value={alias} onChange={(e) => setAlias(e.target.value)} placeholder="Alternative name" />
             </div>
           </div>
-        </div>,
-        document.body
-      )}
+        </div>
+        {coverError && <p className="edit-error">{coverError}</p>}
+        {coverUrl && (
+          <button type="button" className="edit-link" onClick={() => setCoverUrl('')}>Remove cover</button>
+        )}
+
+        <div className="form-group">
+          <span className="elegant-label">Type</span>
+          <div className="status-pills" role="radiogroup" aria-label="Type">
+            {MEDIA_TYPES.map((t) => (
+              <button
+                key={t.value}
+                type="button"
+                role="radio"
+                aria-checked={type === t.value}
+                className={`status-pill-btn ${type === t.value ? 'active' : ''}`}
+                onClick={() => setType(t.value)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <TotalField
+          unitLong={UNITS[type]?.[1] || 'episodes'}
+          ongoing={ongoing}
+          onOngoingChange={setOngoing}
+          total={total}
+          onTotalChange={setTotal}
+          released={released}
+          onReleasedChange={setReleased}
+        />
+
+        <div className="form-group">
+          <span className="elegant-label">Tags</span>
+          <TagInput value={tags} onChange={setTags} suggestions={tagSuggestions} />
+        </div>
+
+        {/* lets Enter in a field submit */}
+        <button type="submit" hidden />
+      </form>
+
+      <footer className="detail-footer">
+        <div className="detail-footer-spacer" />
+        <button type="button" className="detail-btn" onClick={onCancel}>Cancel</button>
+        <button type="button" className="detail-btn primary" onClick={save} disabled={!title.trim()}>Save changes</button>
+      </footer>
     </>
   );
 }

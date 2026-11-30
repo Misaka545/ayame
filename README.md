@@ -1,116 +1,145 @@
-# Ayame - Personal Collection Tracker
+# Ayame
 
-A personal anime and manga tracker built with React and Firebase. Track your watching/reading progress, manage your collection, and get random recommendations from your list.
+An offline tracker for anime, manga, movies and books. Your library lives on your own devices: no account, no server, no cloud database. It runs in the browser (and installs as a PWA), as a small Windows app, and as an Android app, and the phone syncs with the computer over your home Wi-Fi.
 
 ## Features
 
-- Google sign-in authentication for multi-user access (each user has their own private database)
-- Add anime and manga entries with cover images, progress, and ratings
-- Real-time sync with Firebase Firestore (with offline persistence)
-- Dashboard with stats and a discovery/recommendation shuffle
-- Collection view with search, filters, and sorting
-- Export/import collection as JSON backup
-- Dark and light theme toggle
-- PWA support with service worker for offline use
-- Image compression for cover uploads
+**Tracking**
+- Add entries by hand, or search AniList to fill in the title, alias, type, episode/chapter total and cover
+- Progress, status, rating, notes and tags (AniList genres are added for you)
+- Entries complete themselves when progress reaches the total
+- Progress history for every entry, plus a daily streak
+- Undo for deletes and progress changes
 
-## Tech Stack
+**Browsing**
+- Home: a carousel of random picks from your library, with shuffle. On phones it loops endlessly, plays by itself and pauses when you touch it
+- Library: search, combinable filters (status, type, tags) and sorting
+- Stats: totals, a 26-week activity heatmap, completions per month, and status, type, rating and tag breakdowns
+- Light theme in soft, warm tones, and a dark theme
 
-- React 19
-- Vite 8
-- Firebase Firestore (with persistent local cache)
-- Firebase Authentication (Google sign-in)
-- Vanilla CSS
-- Deployed on Vercel
+**Your data**
+- Stored in IndexedDB on the device; works fully offline
+- Export and restore the whole library as a JSON file
+- Import from MyAnimeList (XML export, `.xml` or `.xml.gz`) or AniList (public list by username), with a preview and duplicate handling
 
-## Setup
+**Apps and sync**
+- Windows app (Wails, about 13 MB) with a built-in sync server for the local network
+- Android app (Capacitor) that pairs with the computer by scanning a QR code in the app's own camera view
+- Two-way sync of entries, history and deletions, inside your network only
 
-1. Clone the repository:
+## Your data
+
+Your library is saved only on the devices you use.
+
+- **Back up regularly:** Settings → Backup → *Export* downloads a JSON file. *Restore from backup* brings it back, or moves your library to another device.
+- **Protect it from cleanup:** Settings → Storage → *Protect* asks the browser not to clear the data when disk space runs low. Installed apps usually get this automatically.
+- **Coming from the old cloud version:** open the old (Firebase) version, export your data from Profile, then import the file here.
+
+Only the AniList features use the internet: search sends the title you type, the AniList import sends the username, and the MyAnimeList import can send the list's MyAnimeList ids to look up covers. Nothing else leaves your device.
+
+## Wi-Fi sync
+
+1. On the computer, open Settings → Devices & Sync and turn on *Phone sync*. A QR code appears.
+2. On the phone, open the same screen and tap *Scan QR code*. Allow the camera the first time. In a browser you can paste the code's text instead.
+3. The phone then syncs whenever the app opens or comes back to the foreground (at most once a minute), and on demand.
+
+- **What syncs:** entries, progress history and deletions, both ways. When the same entry changed on both sides, the most recent change wins.
+- **Privacy:** data stays inside your network, over plain HTTP on port 47821, and is accepted only with the pairing token. *Make a new pairing code* revokes every earlier pairing.
+- Windows asks once whether Ayame may use private networks. Allow it, or phones can't reach the computer.
+
+## Getting started
+
+Needs Node.js 20.19 or newer (Vite 8).
 
 ```bash
-git clone https://github.com/Misaka545/anitodolist
-cd anitodolist
-```
-
-2. Install dependencies:
-
-```bash
+git clone https://github.com/Misaka545/ayame
+cd ayame
 npm install
-```
-
-3. Create a `.env` file in the root with your Firebase config:
-
-```
-VITE_FIREBASE_API_KEY=your_api_key
-VITE_FIREBASE_AUTH_DOMAIN=your_auth_domain
-VITE_FIREBASE_PROJECT_ID=your_project_id
-VITE_FIREBASE_STORAGE_BUCKET=your_storage_bucket
-VITE_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
-VITE_FIREBASE_APP_ID=your_app_id
-VITE_FIREBASE_MEASUREMENT_ID=your_measurement_id
-```
-
-Or pull env variables directly from Vercel:
-
-```bash
-npx vercel link
-npx vercel env pull .env
-```
-
-4. Start the development server:
-
-```bash
 npm run dev
 ```
 
-## Firebase Setup
+No environment variables or accounts are needed.
 
-1. Create a project at https://console.firebase.google.com
-2. Enable Firestore Database
-3. Enable Authentication and add Google as a sign-in provider
-4. Add your deployment domain to Authentication > Settings > Authorized domains
-5. Set Firestore security rules to restrict access to your account:
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Web app with hot reload |
+| `npm run build` / `npm run preview` | Production build of the web app, and a local preview of it |
+| `npm run lint` | ESLint |
+| `npm run desktop:dev` | Desktop window with live reload |
+| `npm run desktop:build` | `desktop/build/bin/Ayame.exe` |
+| `npm run android:sync` | Build the web app and copy it into the Android project |
+| `npm run android:build` | Debug APK at `android/app/build/outputs/apk/debug/app-debug.apk` |
+| `npm run android:open` | Open the Android project in Android Studio |
 
-```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /users/{userId}/items/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-  }
-}
-```
+### Windows app
 
-## Build
+Needs Go 1.23+ and the Wails CLI v2:
 
 ```bash
-npm run build
-npm run preview
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+npm run desktop:build
 ```
 
-## Project Structure
+The window uses the system WebView2. The desktop library is stored in `%APPDATA%\Ayame`. The sync server's tests run with `go test ./...` inside `desktop/`.
+
+### Android app
+
+Needs the Android SDK. Android Studio's bundled JDK works as `JAVA_HOME`.
+
+```bash
+npm run android:build
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+The app talks to the computer with native HTTP, so plain HTTP inside the home network works. QR codes are read with ML Kit (`@capacitor-mlkit/barcode-scanning`) and drawn with Ayame's own scanner screen, which needs the camera permission.
+
+## Tech stack
+
+- React 19 + Vite 8, IndexedDB (no backend)
+- Wails v2 (Go) for the Windows app and its LAN sync server
+- Capacitor 8 for the Android app, with ML Kit barcode scanning
+- framer-motion, Lenis, Blossom Carousel, Tailwind CSS utilities and plain CSS
+- AniList GraphQL API for search and import
+
+## Project structure
 
 ```
 src/
-  App.jsx              Main app with auth gate and tracker logic
-  main.jsx             Entry point with PWA registration
-  index.css            Global styles and design tokens
-  App.css              App-specific styles and auth screen
+  App.jsx                 Tabs, modals and toasts
+  main.jsx                Entry point and service-worker registration
+  index.css / App.css     Design tokens (light and dark) and app styles
+  hooks/
+    useItems.js           Library data, writes, undo and history logging
+    useSync.js            Sync wiring: serve phones on desktop, auto-sync on phones
+    useHistory.js         Progress-history readers
+    useToasts.js          Toast queue (used for Undo)
+    useConfirm.js         Shared confirm/alert dialog state
+    useTheme.js           Light/dark theme
+    useLayout.js          Breakpoints and the collapsible sidebar
   lib/
-    firebase.js        Firebase, Firestore, and Auth initialization
+    db.js                 IndexedDB storage (items and history)
+    items.js              Entry validation, timestamps, filtering, sorting
+    history.js            History merging, streaks, relative times
+    stats.js              Derived statistics for the Stats tab
+    tags.js               Tag normalisation and tag counts
+    anilist.js            AniList search and import queries
+    importers.js          MyAnimeList/AniList parsing and merge planning
+    sync.js               Device identity, merge-based sync protocol, pairing codes
+    platform.js           Desktop bridge, native HTTP, camera and QR scanning
+    smoothScroll.js       Lenis setup and scroll locking
+  views/                  Home (Dashboard), Library, Stats and Settings
   components/
-    EntryForm.jsx      Form for adding new entries
-    TrackerItem.jsx     Individual tracker item card
-    WindowFrame.jsx     Reusable card wrapper component
-  utils/
-    imageCompressor.js  Client-side image compression utility
-public/
-  sw.js                Service worker
-  manifest.webmanifest PWA manifest
-  favicon.svg          App icon
+    FocusRail.jsx         Home carousel on desktop
+    MobileDiscover.jsx    Home carousel on phones (endless, autoplay)
+    QrScanner.jsx         In-app camera view for the pairing code
+    SyncPanel.jsx         Devices & Sync settings
+    ...                   Cards, forms, filters, toasts, navigation, icons
+  utils/imageCompressor.js  Client-side cover compression
+desktop/                  Wails app: window, LAN sync server and its tests (Go)
+android/                  Capacitor Android project
+public/                   Service worker, PWA manifest and icons
 ```
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+MIT. See [LICENSE](LICENSE).

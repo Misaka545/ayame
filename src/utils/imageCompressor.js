@@ -1,45 +1,51 @@
-export const compressAndEncodeImage = (file, maxWidth = 900, maxHeight = 1200) => {
+// Covers are stored inline in Firestore documents, which are capped at 1 MiB.
+// Keep the encoded image well under that so the rest of the entry still fits.
+const MAX_DATA_URL_LENGTH = 600 * 1024;
+
+export const compressAndEncodeImage = (file, maxWidth = 600, maxHeight = 900) => {
   return new Promise((resolve, reject) => {
     if (!file) {
       reject(new Error("No file provided"));
       return;
     }
 
-    const reader = new FileReader();
-    reader.readAsDataURL(file);
-    reader.onload = (event) => {
-      const img = new Image();
-      img.src = event.target.result;
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        let width = img.width;
-        let height = img.height;
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
 
-        // Calculate aspect ratio
-        if (width > height) {
-          if (width > maxWidth) {
-            height = Math.round((height * maxWidth) / width);
-            width = maxWidth;
-          }
-        } else {
-          if (height > maxHeight) {
-            width = Math.round((width * maxHeight) / height);
-            height = maxHeight;
-          }
-        }
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
 
-        canvas.width = width;
-        canvas.height = height;
+      // Scale down to fit inside maxWidth x maxHeight, preserving aspect ratio
+      const ratio = Math.min(1, maxWidth / img.width, maxHeight / img.height);
+      const width = Math.round(img.width * ratio);
+      const height = Math.round(img.height * ratio);
 
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, width, height);
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, width, height);
 
-        // Compress as WebP at high quality (0.92) to retain detail
-        const dataUrl = canvas.toDataURL("image/webp", 0.92);
-        resolve(dataUrl);
-      };
-      img.onerror = (error) => reject(error);
+      // Step quality down until the result fits the size budget
+      let quality = 0.85;
+      let dataUrl = canvas.toDataURL("image/webp", quality);
+      while (dataUrl.length > MAX_DATA_URL_LENGTH && quality > 0.4) {
+        quality -= 0.1;
+        dataUrl = canvas.toDataURL("image/webp", quality);
+      }
+
+      if (dataUrl.length > MAX_DATA_URL_LENGTH) {
+        reject(new Error("Image is too large even after compression"));
+        return;
+      }
+      resolve(dataUrl);
     };
-    reader.onerror = (error) => reject(error);
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error("Could not read image file"));
+    };
+
+    img.src = objectUrl;
   });
 };

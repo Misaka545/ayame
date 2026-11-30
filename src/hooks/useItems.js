@@ -1,0 +1,126 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  getAllItems, putItem, putItems, deleteItem as dbDeleteItem,
+  getHistoryForItem, putHistory, deleteHistory, subscribe,
+} from '../lib/db';
+import { prepareItemForSave } from '../lib/items';
+import { latestRecord, planProgressRecord } from '../lib/history';
+
+const EMPTY = [];
+
+
+/**
+ * The local library (IndexedDB) plus write helpers.
+ * - Updates are applied to the UI immediately, then written in order.
+ * - Progress changes are logged to history (rapid clicks merge into one record).
+ * - Deletes can be undone from a toast.
+ */
+export function useItems({ alert, toast }) {
+  const [state, setState] = useState({ items: EMPTY, loaded: false });
+  const itemsRef = useRef(EMPTY);
+  const queue = useRef(Promise.resolve());
+  const pending = useRef(0);
+
+  const setItems = useCallback((updater) => {
+    itemsRef.current = updater(itemsRef.current);
+    setState({ items: itemsRef.current, loaded: true });
+  }, []);
+
+  const load = useCallback(() => {
+    // Skip while our own writes are in flight; we reload when the queue drains.
+    if (pending.current > 0) return;
+    getAllItems().then(
+      (items) => {
+        if (pending.current > 0) return;
+        itemsRef.current = items;
+        setState({ items, loaded: true });
+      },
+      (err) => {
+        console.error('Failed to load library:', err);
+        alert('Could not open the local database. Your browser may be blocking storage for this site.', 'Storage Error');
+        setState((s) => ({ ...s, loaded: true }));
+      }
+    );
+  }, [alert]);
+
+  useEffect(() => {
+    load();
+    return subscribe((scope) => {
+      if (scope === 'items') load();
+    });
+  }, [load]);
+
+  // Run writes one after another; report failures and resync from disk.
+  const enqueue = useCallback((job, errorMessage) => {
+    pending.current += 1;
+    const run = queue.current.then(job);
+    queue.current = run
+      .catch((err) => {
+        console.error(err);
+        if (errorMessage) alert(errorMessage, 'Save Error');
+      })
+      .finally(() => {
+        pending.current -= 1;
+        if (pending.current === 0) load();
+      });
+    return run;
+  }, [alert, load]);
+
+  const replaceLocal = (item) =>
+    setItems((list) => (list.some((i) => i.id === item.id) ? list.map((i) => (i.id === item.id ? item : i)) : [...list, item]));
+  const removeLocal = (id) => setItems((list) => list.filter((i) => i.id !== id));
+
+  // Write the history record for a progress change (no toast: -/+ is
+  // instantly reversible by pressing the other button).
+  const logProgress = async (prev, next) => {
+    const last = latestRecord(await getHistoryForItem(next.id));
+    const plan = planProgressRecord(prev, next, last);
+    if (plan?.put) await putHistory(plan.put);
+    else if (plan?.remove != null) await deleteHistory(plan.remove);
+  };
+
+  const addItem = (newItem) => {
+    const item = prepareItemForSave(newItem, null);
+    replaceLocal(item);
+    return enqueue(() => putItem(item), 'Could not save this entry.');
+  };
+
+  const updateItem = (updated) => {
+    const prev = itemsRef.current.find((i) => i.id === updated.id) || null;
+    const next = prepareItemForSave(updated, prev);
+    replaceLocal(next);
+    const progressChanged = prev && (prev.current || 0) !== (next.current || 0);
+    return enqueue(async () => {
+      await putItem(next);
+      if (progressChanged) await logProgress(prev, next);
+    }, 'Could not save your changes.');
+  };
+
+  const deleteItem = (id) => {
+    const prev = itemsRef.current.find((i) => i.id === id);
+    if (!prev) return;
+    removeLocal(id);
+    enqueue(() => dbDeleteItem(id), 'Could not delete this entry.');
+    toast.show({
+      message: `Removed “${prev.title}”`,
+      actionLabel: 'Undo',
+      duration: 6000,
+      onAction: () => {
+        replaceLocal(prev);
+        enqueue(() => putItem(prev), 'Could not restore this entry.');
+      },
+    });
+  };
+
+  // Writes already-sanitized entries; rejects so the caller can report failure.
+  const importItems = (validItems) => enqueue(() => putItems(validItems));
+
+  return {
+    items: state.items,
+    loading: !state.loaded,
+    addItem,
+    updateItem,
+    deleteItem,
+    importItems,
+  };
+}
