@@ -34,13 +34,25 @@ function progressText(item) {
  */
 export default function MobileDiscover({ items, onOpen, onShuffle }) {
   const carousel = useRef(null);
-  const [active, setActive] = useState(0);
-  const activeItem = items[Math.min(active, items.length - 1)];
+  const count = items.length;
+  // Endless loop on native scrolling: the list is laid out three times and,
+  // once the rail comes to rest in an outer copy, it jumps by one copy's
+  // width to the same cover in the middle one. Both look identical, so the
+  // jump can't be seen, and a fling keeps its native momentum.
+  const copies = count > 1 ? 3 : 1;
+  const home = count > 1 ? count : 0;
+  const [current, setCurrent] = useState(home);
+  // The backdrop only follows once the rail comes to rest, so a fast fling
+  // doesn't start a crossfade for every cover it passes
+  const [settled, setSettled] = useState(0);
+  const active = count ? current % count : 0;
+  const activeItem = items[active];
+  const backdropItem = items[settled % Math.max(count, 1)];
 
-  // Which cover sits closest to the centre
+  // Which slide sits closest to the centre
   const measure = useCallback(() => {
     const el = carousel.current?.element;
-    if (!el) return;
+    if (!el) return null;
     const mid = el.scrollLeft + el.clientWidth / 2;
     let best = 0;
     let bestDist = Infinity;
@@ -51,43 +63,66 @@ export default function MobileDiscover({ items, onOpen, onShuffle }) {
         best = i;
       }
     });
-    setActive(best);
+    setCurrent(best);
+    return best;
   }, []);
 
   useEffect(() => {
     const el = carousel.current?.element;
     if (!el) return undefined;
     let frame = 0;
+    let restTimer = 0;
+    const rest = () => {
+      const at = measure();
+      if (at == null) return;
+      setSettled(at);
+      if (copies < 3 || (at >= count && at < 2 * count)) return;
+      const slides = el.querySelectorAll('[data-blossom-slide]');
+      const copyWidth = slides[count].offsetLeft - slides[0].offsetLeft;
+      const shift = at < count ? copyWidth : -copyWidth;
+      el.scrollTo({ left: el.scrollLeft + shift, behavior: 'instant' });
+      setCurrent(at + (at < count ? count : -count));
+    };
     const onScroll = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(measure);
+      // fallback for WebViews without scrollend
+      clearTimeout(restTimer);
+      restTimer = setTimeout(rest, 200);
     };
     el.addEventListener('scroll', onScroll, { passive: true });
+    el.addEventListener('scrollend', rest);
     return () => {
       cancelAnimationFrame(frame);
+      clearTimeout(restTimer);
       el.removeEventListener('scroll', onScroll);
+      el.removeEventListener('scrollend', rest);
     };
-  }, [measure]);
+  }, [measure, count, copies]);
 
-  // A new shuffle starts from the first cover again
+  // A new shuffle starts from the first cover (of the middle copy) again
   useEffect(() => {
-    carousel.current?.goTo(0, { behavior: 'instant' });
-  }, [items]);
+    carousel.current?.goTo(home, { behavior: 'instant' });
+  }, [items, home]);
 
   const tapCover = (i, item) => {
-    if (i === active) onOpen(item);
+    if (i === current) onOpen(item);
     else carousel.current?.goTo(i);
   };
+
+  const slides = Array.from({ length: copies }, (_, copy) =>
+    items.map((item, j) => ({ item, index: copy * count + j })),
+  ).flat();
 
   return (
     <div className="mdisc">
       {/* Soft wash of the current cover behind everything */}
       <div className="mdisc-backdrop" aria-hidden="true">
         <AnimatePresence initial={false}>
-          {activeItem?.coverUrl && (
+          {backdropItem?.coverUrl && (
             <motion.img
-              key={activeItem.id}
-              src={activeItem.coverUrl}
+              key={backdropItem.id}
+              src={backdropItem.coverUrl}
               alt=""
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -99,10 +134,7 @@ export default function MobileDiscover({ items, onOpen, onShuffle }) {
       </div>
 
       <header className="mdisc-header">
-        <div>
-          <h2 className="page-title">Discover</h2>
-          <p className="mdisc-sub">{items.length} picks from your library</p>
-        </div>
+        <h2 className="page-title">Discover</h2>
         <button type="button" className="mdisc-shuffle" onClick={onShuffle} aria-label="Shuffle picks">
           <Shuffle size={18} strokeWidth={2} />
         </button>
@@ -110,16 +142,17 @@ export default function MobileDiscover({ items, onOpen, onShuffle }) {
 
       <div className="mdisc-stage">
         <BlossomCarousel ref={carousel} className="mdisc-rail discovery-section" aria-label="Picks from your library">
-          {items.map((item, i) => (
-            <div key={item.id} className="mdisc-slide" data-blossom-slide>
+          {slides.map(({ item, index: i }) => (
+            <div key={i} className="mdisc-slide" data-blossom-slide aria-hidden={i === current ? undefined : true}>
               <button
                 type="button"
                 className="mdisc-cover"
                 onClick={() => tapCover(i, item)}
-                aria-label={i === active ? `Open ${item.title}` : `Show ${item.title}`}
+                tabIndex={i === current ? 0 : -1}
+                aria-label={i === current ? `Open ${item.title}` : `Show ${item.title}`}
               >
                 {item.coverUrl ? (
-                  <img src={item.coverUrl} alt="" loading={i < 3 ? 'eager' : 'lazy'} draggable={false} />
+                  <img src={item.coverUrl} alt="" decoding="async" draggable={false} />
                 ) : (
                   <span className="mdisc-cover-empty">{item.title.charAt(0)}</span>
                 )}
@@ -129,15 +162,13 @@ export default function MobileDiscover({ items, onOpen, onShuffle }) {
         </BlossomCarousel>
 
         <div className="mdisc-info" aria-live="polite">
-          <AnimatePresence mode="wait" initial={false}>
-            {activeItem && (
+          {activeItem && (
               <motion.div
                 key={activeItem.id}
                 className="mdisc-info-inner"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.18, ease: 'easeOut' }}
+                initial={{ opacity: 0.2 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.2, ease: 'easeOut' }}
               >
                 <span className="mdisc-type">{activeItem.type}</span>
                 <button type="button" className="mdisc-title" onClick={() => onOpen(activeItem)}>
@@ -147,8 +178,7 @@ export default function MobileDiscover({ items, onOpen, onShuffle }) {
                   {statusWord(activeItem)} · {progressText(activeItem)}
                 </span>
               </motion.div>
-            )}
-          </AnimatePresence>
+          )}
         </div>
 
         <div className="mdisc-dots" aria-hidden="true">

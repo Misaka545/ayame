@@ -593,6 +593,11 @@
 
 /* ---- phones ---- */
 @media (max-width: 768px) {
+  /* the status tabs already carry the counts */
+  .library-subtitle {
+    display: none;
+  }
+
   .library-header.content-container {
     padding-top: 1rem;
     padding-bottom: 0.5rem;

@@ -38,17 +38,10 @@
 
 .mdisc-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem;
   padding: 1rem 1.75rem 0;
-}
-
-.mdisc-sub {
-  margin: 0.25rem 0 0;
-  color: var(--text-secondary);
-  font-size: 0.82rem;
-  font-weight: 500;
 }
 
 .mdisc-shuffle {
@@ -94,7 +87,6 @@
 .mdisc-slide {
   width: var(--slide-w);
   scroll-snap-align: center;
-  scroll-snap-stop: always;
 }
 
 .mdisc-cover {

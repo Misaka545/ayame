@@ -550,6 +550,11 @@
   .stats-view {
     padding-top: 1rem;
   }
+
+  /* the status legend right below already gives these numbers */
+  .bento-hero > .bento-sub {
+    display: none;
+  }
 }
 
 @media (max-width: 640px) {
