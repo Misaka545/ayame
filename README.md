@@ -1,122 +1,145 @@
-# Ayame - Personal Collection Tracker
+# Ayame
 
-A personal anime, manga, movie and book tracker built with React. Everything runs and is stored locally on your device: no account, no server, no cloud database.
+An offline tracker for anime, manga, movies and books. Your library lives on your own devices: no account, no server, no cloud database. It runs in the browser (and installs as a PWA), as a small Windows app, and as an Android app, and the phone syncs with the computer over your home Wi-Fi.
 
 ## Features
 
-- Works fully offline; data is stored in the browser's IndexedDB on this device
-- Install as an app (PWA) from the browser menu → *Install Ayame*
-- Add entries manually or search AniList to fill in title, alias, type, total and cover
-- Track progress, status, rating and notes; entries auto-complete when progress reaches the total
-- Progress history per entry and a daily streak (shown on the Stats tab)
-- Undo for deletes and progress changes (toast with an Undo button)
-- Stats tab: totals, 26-week activity heatmap, completions per month, status/type/rating/tag breakdowns
-- Tags (AniList genres added automatically) with suggestions from your existing tags
-- Library with search, combinable filters (status + type + tags), sorting and smooth (Lenis) scrolling
-- Dashboard carousel with random picks from your collection
-- Export/import the whole library as a JSON backup file
-- Import your list from MyAnimeList (XML export, .xml or .xml.gz) or AniList (public lists by username), with a preview and duplicate handling
-- Dark and light theme
-- Windows desktop app (Wails, ~13 MB) that phones on the same Wi-Fi can sync with — no cloud, no account
+**Tracking**
+- Add entries by hand, or search AniList to fill in the title, alias, type, episode/chapter total and cover
+- Progress, status, rating, notes and tags (AniList genres are added for you)
+- Entries complete themselves when progress reaches the total
+- Progress history for every entry, plus a daily streak
+- Undo for deletes and progress changes
+
+**Browsing**
+- Home: a carousel of random picks from your library, with shuffle. On phones it loops endlessly, plays by itself and pauses when you touch it
+- Library: search, combinable filters (status, type, tags) and sorting
+- Stats: totals, a 26-week activity heatmap, completions per month, and status, type, rating and tag breakdowns
+- Light theme in soft, warm tones, and a dark theme
+
+**Your data**
+- Stored in IndexedDB on the device; works fully offline
+- Export and restore the whole library as a JSON file
+- Import from MyAnimeList (XML export, `.xml` or `.xml.gz`) or AniList (public list by username), with a preview and duplicate handling
+
+**Apps and sync**
+- Windows app (Wails, about 13 MB) with a built-in sync server for the local network
+- Android app (Capacitor) that pairs with the computer by scanning a QR code in the app's own camera view
+- Two-way sync of entries, history and deletions, inside your network only
 
 ## Your data
 
-Your library is only saved on the device and browser you use it in.
+Your library is saved only on the devices you use.
 
-- **Back up regularly:** Settings → Backup → *Export* downloads a JSON file. Use *Restore from backup* to restore it or to move your library to another device.
-- **Protect it from cleanup:** Settings → Storage → *Protect* asks the browser not to clear the data when disk space is low. Installed apps usually get this automatically.
-- **Moving from the old cloud version:** open the old (Firebase) version, export your data from Profile, then import that file here.
+- **Back up regularly:** Settings → Backup → *Export* downloads a JSON file. *Restore from backup* brings it back, or moves your library to another device.
+- **Protect it from cleanup:** Settings → Storage → *Protect* asks the browser not to clear the data when disk space runs low. Installed apps usually get this automatically.
+- **Coming from the old cloud version:** open the old (Firebase) version, export your data from Profile, then import the file here.
 
-Only the AniList features use the internet: search sends the title you type, the AniList import sends the username, and the MyAnimeList import (optionally) sends the list's MyAnimeList ids to look up covers. Nothing else leaves your device.
+Only the AniList features use the internet: search sends the title you type, the AniList import sends the username, and the MyAnimeList import can send the list's MyAnimeList ids to look up covers. Nothing else leaves your device.
 
-## Desktop & Android apps, Wi-Fi sync
+## Wi-Fi sync
 
-The `desktop/` folder wraps the web app in a native Windows window with [Wails](https://wails.io) (Go + the system WebView2), and adds a small sync server for the local network.
+1. On the computer, open Settings → Devices & Sync and turn on *Phone sync*. A QR code appears.
+2. On the phone, open the same screen and tap *Scan QR code*. Allow the camera the first time. In a browser you can paste the code's text instead.
+3. The phone then syncs whenever the app opens or comes back to the foreground (at most once a minute), and on demand.
 
-- **Pair a device:** on the computer open Settings → Devices & Sync and turn on *Phone sync*. In the Android app tap *Scan QR code* (or paste the code's text, which also works in a browser).
-- **What syncs:** entries, progress history and deletions, both ways. When the same entry was changed on both devices, the most recent change wins.
-- **Privacy:** data only travels inside your network, over plain HTTP, and is accepted only with the pairing token. *Make a new pairing code* revokes old pairings. Windows asks once whether Ayame may use private networks — allow it.
+- **What syncs:** entries, progress history and deletions, both ways. When the same entry changed on both sides, the most recent change wins.
+- **Privacy:** data stays inside your network, over plain HTTP on port 47821, and is accepted only with the pairing token. *Make a new pairing code* revokes every earlier pairing.
+- Windows asks once whether Ayame may use private networks. Allow it, or phones can't reach the computer.
 
-Build it (needs Go 1.23+ and the Wails CLI v2):
+## Getting started
 
-```bash
-go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
-npm run desktop:dev     # live-reloading desktop window
-npm run desktop:build   # desktop/build/bin/Ayame.exe
-```
-
-The desktop library lives in `%APPDATA%\Ayame`.
-
-The `android/` folder is a [Capacitor](https://capacitorjs.com) project around the same web app. It talks to the computer with native HTTP (so plain HTTP inside the home network works) and scans the pairing QR code with Google's code scanner, which needs no camera permission.
-
-Build it (needs the Android SDK; Android Studio's bundled JDK works as `JAVA_HOME`):
+Needs Node.js 20.19 or newer (Vite 8).
 
 ```bash
-npm run android:build   # android/app/build/outputs/apk/debug/app-debug.apk
-npm run android:open    # open the project in Android Studio
-```
-
-## Tech Stack
-
-- React 19 + Vite 8
-- Wails v2 (Go) for the Windows app and its LAN sync server
-- Capacitor 8 for the Android app
-- IndexedDB (no backend)
-- framer-motion, Lenis, Tailwind CSS (utility classes) + vanilla CSS
-- AniList GraphQL API for search
-
-## Setup
-
-```bash
-git clone https://github.com/Misaka545/anitodolist
-cd anitodolist
+git clone https://github.com/Misaka545/ayame
+cd ayame
 npm install
 npm run dev
 ```
 
 No environment variables or accounts are needed.
 
-## Build
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Web app with hot reload |
+| `npm run build` / `npm run preview` | Production build of the web app, and a local preview of it |
+| `npm run lint` | ESLint |
+| `npm run desktop:dev` | Desktop window with live reload |
+| `npm run desktop:build` | `desktop/build/bin/Ayame.exe` |
+| `npm run android:sync` | Build the web app and copy it into the Android project |
+| `npm run android:build` | Debug APK at `android/app/build/outputs/apk/debug/app-debug.apk` |
+| `npm run android:open` | Open the Android project in Android Studio |
+
+### Windows app
+
+Needs Go 1.23+ and the Wails CLI v2:
 
 ```bash
-npm run build
-npm run preview
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+npm run desktop:build
 ```
 
-## Project Structure
+The window uses the system WebView2. The desktop library is stored in `%APPDATA%\Ayame`. The sync server's tests run with `go test ./...` inside `desktop/`.
+
+### Android app
+
+Needs the Android SDK. Android Studio's bundled JDK works as `JAVA_HOME`.
+
+```bash
+npm run android:build
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+The app talks to the computer with native HTTP, so plain HTTP inside the home network works. QR codes are read with ML Kit (`@capacitor-mlkit/barcode-scanning`) and drawn with Ayame's own scanner screen, which needs the camera permission.
+
+## Tech stack
+
+- React 19 + Vite 8, IndexedDB (no backend)
+- Wails v2 (Go) for the Windows app and its LAN sync server
+- Capacitor 8 for the Android app, with ML Kit barcode scanning
+- framer-motion, Lenis, Blossom Carousel, Tailwind CSS utilities and plain CSS
+- AniList GraphQL API for search and import
+
+## Project structure
 
 ```
 src/
-  App.jsx                 Composes the app: tabs, modals, toasts
-  main.jsx                Entry point and PWA service-worker registration
-  index.css / App.css     Design tokens and app styles
+  App.jsx                 Tabs, modals and toasts
+  main.jsx                Entry point and service-worker registration
+  index.css / App.css     Design tokens (light and dark) and app styles
   hooks/
     useItems.js           Library data, writes, undo and history logging
+    useSync.js            Sync wiring: serve phones on desktop, auto-sync on phones
     useHistory.js         Progress-history readers
     useToasts.js          Toast queue (used for Undo)
     useConfirm.js         Shared confirm/alert dialog state
     useTheme.js           Light/dark theme
     useLayout.js          Breakpoints and the collapsible sidebar
   lib/
-    db.js                 IndexedDB storage (items + history)
+    db.js                 IndexedDB storage (items and history)
     items.js              Entry validation, timestamps, filtering, sorting
     history.js            History merging, streaks, relative times
     stats.js              Derived statistics for the Stats tab
-    tags.js               Tag normalisation and library tag counts
+    tags.js               Tag normalisation and tag counts
     anilist.js            AniList search and import queries
     importers.js          MyAnimeList/AniList parsing and merge planning
-    smoothScroll.js       Lenis setup and scroll locking
     sync.js               Device identity, merge-based sync protocol, pairing codes
-    platform.js           Desktop bridge and HTTP transport for syncing
-  views/                  Dashboard, Library, Stats and Settings tabs
-  components/             Cards, forms, carousel, toasts, navigation, icons
+    platform.js           Desktop bridge, native HTTP, camera and QR scanning
+    smoothScroll.js       Lenis setup and scroll locking
+  views/                  Home (Dashboard), Library, Stats and Settings
+  components/
+    FocusRail.jsx         Home carousel on desktop
+    MobileDiscover.jsx    Home carousel on phones (endless, autoplay)
+    QrScanner.jsx         In-app camera view for the pairing code
+    SyncPanel.jsx         Devices & Sync settings
+    ...                   Cards, forms, filters, toasts, navigation, icons
   utils/imageCompressor.js  Client-side cover compression
-desktop/                  Wails app: window, LAN sync server (Go), icons
-public/
-  sw.js                   Service worker (offline app shell)
-  manifest.webmanifest    PWA manifest
+desktop/                  Wails app: window, LAN sync server and its tests (Go)
+android/                  Capacitor Android project
+public/                   Service worker, PWA manifest and icons
 ```
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+MIT. See [LICENSE](LICENSE).
