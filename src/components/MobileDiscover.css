@@ -18,13 +18,18 @@
 }
 
 .mdisc-backdrop img {
+  /* A tiny copy of the cover blown up: the scaling itself does most of the
+     blurring, so the GPU only blurs a 48x72 image, not the whole screen */
   position: absolute;
-  inset: -10%;
-  width: 120%;
-  height: 120%;
+  left: 50%;
+  top: 45%;
+  width: 48px;
+  height: 72px;
   object-fit: cover;
-  filter: blur(48px) saturate(1.4);
+  transform: translate(-50%, -50%) scale(13);
+  filter: blur(3px) saturate(1.4);
   opacity: 0.55;
+  will-change: transform, opacity;
 }
 
 /* fade the wash into the page, top and bottom */
@@ -91,6 +96,7 @@
 
 .mdisc-cover {
   display: block;
+  backface-visibility: hidden;
   width: 100%;
   aspect-ratio: 2 / 3;
   padding: 0;

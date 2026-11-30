@@ -178,7 +178,7 @@ export default function MobileDiscover({ items, onOpen, onShuffle }) {
                 aria-label={i === current ? `Open ${item.title}` : `Show ${item.title}`}
               >
                 {item.coverUrl ? (
-                  <img src={item.coverUrl} alt="" decoding="async" draggable={false} />
+                  <img src={item.coverUrl} alt="" draggable={false} />
                 ) : (
                   <span className="mdisc-cover-empty">{item.title.charAt(0)}</span>
                 )}
@@ -189,13 +189,7 @@ export default function MobileDiscover({ items, onOpen, onShuffle }) {
 
         <div className="mdisc-info" aria-live="polite">
           {activeItem && (
-              <motion.div
-                key={activeItem.id}
-                className="mdisc-info-inner"
-                initial={{ opacity: 0.2 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.2, ease: 'easeOut' }}
-              >
+              <div className="mdisc-info-inner">
                 <span className="mdisc-type">{activeItem.type}</span>
                 <button type="button" className="mdisc-title" onClick={() => onOpen(activeItem)}>
                   {activeItem.title}
@@ -203,7 +197,7 @@ export default function MobileDiscover({ items, onOpen, onShuffle }) {
                 <span className="mdisc-meta">
                   {statusWord(activeItem)} · {progressText(activeItem)}
                 </span>
-              </motion.div>
+              </div>
           )}
         </div>
 
