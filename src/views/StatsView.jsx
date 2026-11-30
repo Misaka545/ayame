@@ -81,7 +81,6 @@ function LibraryHero({ summary, byStatus, tooltip }) {
   const total = byStatus.reduce((a, r) => a + r.value, 0);
   const shown = byStatus.filter((r) => r.value > 0);
   const pct = (v) => (total ? Math.round((v / total) * 100) : 0);
-  const inProgress = byStatus.find((r) => r.key === 'watching')?.value || 0;
 
   return (
     <section className="bento-tile bento-hero area-hero">
@@ -90,9 +89,6 @@ function LibraryHero({ summary, byStatus, tooltip }) {
         <span className="bento-hero-value">{NUMBER_FMT.format(summary.entries)}</span>
         <span className="bento-hero-unit">entr{summary.entries === 1 ? 'y' : 'ies'}</span>
       </div>
-      <p className="bento-sub">
-        {summary.completed} completed · {inProgress} in progress
-      </p>
 
       <div className="status-stack" role="img" aria-label={shown.map((r) => `${r.label} ${r.value}`).join(', ')}>
         {shown.map((r) => (

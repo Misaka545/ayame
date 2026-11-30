@@ -98,7 +98,6 @@
   border: none;
   border-radius: 18px;
   background: var(--bg-input);
-  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.55);
   cursor: pointer;
   transform-origin: center;
 }
