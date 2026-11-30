@@ -1172,16 +1172,55 @@
     padding: 1.5rem 1rem 1.25rem;
   }
 
+  /* Phone: cover and title side by side at the top; stats and actions
+     run full width underneath */
   .media-hero-inner {
-    gap: 1rem;
-  }
-
-  .media-cover {
-    width: 100px;
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    /* chips, title, alias + spare cover height, then stats and actions */
+    grid-template-rows: auto auto 1fr auto auto;
+    column-gap: 1rem;
+    row-gap: 0.5rem;
+    align-items: start;
   }
 
   .media-heading {
-    padding-right: 0;
+    display: contents;
+  }
+
+  .media-cover {
+    width: 96px;
+    grid-row: 1 / 4;
+  }
+
+  .media-chips,
+  .media-title,
+  .media-alias {
+    grid-column: 2;
+    padding-right: 2.25rem;
+  }
+
+  .media-chips { grid-row: 1; }
+  .media-title { grid-row: 2; }
+  .media-alias { grid-row: 3; align-self: start; }
+
+  .media-title {
+    font-size: 1.45rem;
+  }
+
+  .media-quick,
+  .media-actions {
+    grid-column: 1 / -1;
+  }
+
+  .media-quick {
+    grid-row: 4;
+    margin-top: 0.75rem;
+  }
+
+  .media-actions {
+    grid-row: 5;
+    margin-top: 0.25rem;
   }
 
   .media-quick {

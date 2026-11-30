@@ -76,5 +76,5 @@ export function formatRelativeTime(iso, now = Date.now()) {
   if (abs < 3600) return rtf.format(Math.round(diffSec / 60), 'minute');
   if (abs < 86400) return rtf.format(Math.round(diffSec / 3600), 'hour');
   if (abs < 86400 * 30) return rtf.format(Math.round(diffSec / 86400), 'day');
-  return new Date(iso).toLocaleDateString();
+  return new Date(iso).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' });
 }
