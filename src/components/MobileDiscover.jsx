@@ -6,7 +6,9 @@ import { Shuffle } from 'lucide-react';
 import { progressInfo } from '../lib/items';
 import './MobileDiscover.css';
 
-const READ_TYPES = ['manga', 'magazine', 'book'];
+const AUTOPLAY_MS = 4500;
+const AUTOPLAY_IDLE_MS = 6000;
+const READ_TYPES =['manga', 'magazine', 'book'];
 const UNITS = { anime: 'ep', manga: 'ch', magazine: 'iss', book: 'vol', movie: '' };
 
 function statusWord(item) {
@@ -99,6 +101,30 @@ export default function MobileDiscover({ items, onOpen, onShuffle }) {
       el.removeEventListener('scrollend', rest);
     };
   }, [measure, count, copies]);
+
+  // Autoplay: the next cover every few seconds. A touch pauses it, and it
+  // picks up again once the rail has been left alone for a while.
+  useEffect(() => {
+    const el = carousel.current?.element;
+    if (!el || count < 2) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    let lastTouch = 0;
+    const touched = () => {
+      lastTouch = Date.now();
+    };
+    el.addEventListener('touchstart', touched, { passive: true });
+    el.addEventListener('pointerdown', touched);
+    const timer = setInterval(() => {
+      if (document.hidden || Date.now() - lastTouch < AUTOPLAY_IDLE_MS) return;
+      const at = measure();
+      if (at != null) carousel.current?.goTo(at + 1);
+    }, AUTOPLAY_MS);
+    return () => {
+      clearInterval(timer);
+      el.removeEventListener('touchstart', touched);
+      el.removeEventListener('pointerdown', touched);
+    };
+  }, [count, measure]);
 
   // A new shuffle starts from the first cover (of the middle copy) again
   useEffect(() => {
