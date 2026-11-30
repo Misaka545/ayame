@@ -95,11 +95,7 @@ export default function QrScanner({ onResult, onCancel, onError }) {
 
       <div className="qr-scanner-text">
         <p className="qr-scanner-title">{ready ? 'Scan the pairing code' : 'Starting camera…'}</p>
-        <p className="qr-scanner-hint">
-          {wrongCode
-            ? "That isn't an Ayame pairing code. Use the one under Settings → Devices & Sync on your computer."
-            : 'Point your camera at the QR code under Settings → Devices & Sync in Ayame on your computer.'}
-        </p>
+        {wrongCode && <p className="qr-scanner-hint">That isn't an Ayame pairing code.</p>}
       </div>
     </div>,
     document.body,

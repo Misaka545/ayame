@@ -5,27 +5,28 @@
 
 /* ===== LIGHT MODE (Default) ===== */
 :root {
-  --bg-main: #fcfbf9;
-  --bg-card: #ffffff;
-  --bg-card-hover: #f9f9f9;
-  --bg-input: #f4f3ef;
+  /* Soft, warm paper instead of bright white: lower glare, gentler contrast */
+  --bg-main: #f3efe8;
+  --bg-card: #faf7f2;
+  --bg-card-hover: #f6f2ec;
+  --bg-input: #ebe6de;
   
-  --surface-cream: #2c2a29;
-  --surface-cream-dim: #5c5a59;
+  --surface-cream: #3a3431;
+  --surface-cream-dim: #6a625c;
   
-  --text-primary: #191a1c;
-  --text-secondary: #5c5a59;
-  --text-muted: #8b8884;
-  --text-inverse: #f4efea;
+  --text-primary: #302b28;
+  --text-secondary: #6b635d;
+  --text-muted: #8f867f;
+  --text-inverse: #f7f3ec;
 
-  --border-light: rgba(44, 42, 41, 0.06);
-  --border-focus: rgba(44, 42, 41, 0.2);
+  --border-light: rgba(84, 66, 52, 0.09);
+  --border-focus: rgba(84, 66, 52, 0.24);
 
-  --shadow-soft: 0 10px 40px rgba(0, 0, 0, 0.03);
+  --shadow-soft: 0 10px 30px rgba(84, 62, 44, 0.06);
 
   /* Glassmorphism */
-  --glass-bg: rgba(255, 255, 255, 0.7);
-  --glass-border: rgba(44, 42, 41, 0.08);
+  --glass-bg: rgba(250, 247, 242, 0.75);
+  --glass-border: rgba(84, 66, 52, 0.1);
   --glass-blur: 12px;
 
   /* Typography */

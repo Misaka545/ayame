@@ -1,31 +1,38 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { FocusRail } from '../components/FocusRail';
+import MobileDiscover from '../components/MobileDiscover';
+import { useIsMobile } from '../hooks/useLayout';
 import { LayersIcon, PlusIcon } from '../components/icons';
 import { pickRecommendations } from '../lib/items';
 
 // Home tab: a carousel of random picks from the collection.
 export default function DashboardView({ items, loading, onAdd, onOpenItem }) {
   const [shuffleSeed, setShuffleSeed] = useState(() => Math.floor(Math.random() * 1e9));
+  const isMobile = useIsMobile();
+  const shuffle = () => setShuffleSeed(Math.floor(Math.random() * 1e9));
+  const picks = useMemo(() => pickRecommendations(items, shuffleSeed), [items, shuffleSeed]);
 
   const focusRailItems = useMemo(
-    () => pickRecommendations(items, shuffleSeed).map((rec) => ({
+    () => picks.map((rec) => ({
       id: rec.id,
       title: rec.title,
       imageSrc: rec.coverUrl || '',
       meta: rec.type,
     })),
-    [items, shuffleSeed]
+    [picks]
   );
 
   let content;
-  if (focusRailItems.length > 0) {
+  if (picks.length > 0 && isMobile) {
+    content = <MobileDiscover items={picks} onOpen={onOpenItem} onShuffle={shuffle} />;
+  } else if (focusRailItems.length > 0) {
     content = (
       <section className="discovery-section" style={{ flex: 1, margin: 0, overflow: 'hidden' }}>
         <FocusRail
           items={focusRailItems}
           onItemClick={onOpenItem}
-          onShuffle={() => setShuffleSeed(Math.floor(Math.random() * 1e9))}
+          onShuffle={shuffle}
           className="!h-full"
         />
       </section>
