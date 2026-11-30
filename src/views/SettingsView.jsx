@@ -5,7 +5,7 @@ import SyncPanel from '../components/SyncPanel';
 import { DownloadIcon, MoonIcon, SunIcon, UploadIcon } from '../components/icons';
 import { sanitizeImportedItem } from '../lib/items';
 import { getStorageInfo, requestPersistentStorage } from '../lib/db';
-import { isDesktopApp, openExternal } from '../lib/platform';
+import { isDesktopApp, isNativeApp, openExternal } from '../lib/platform';
 import { getLenis } from '../lib/smoothScroll';
 import './SettingsView.css';
 
@@ -153,6 +153,7 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
   const [storage, setStorage] = useState(null);
   const [importSource, setImportSource] = useState(null); // 'mal' | 'anilist' | null
   const desktop = isDesktopApp();
+  const android = isNativeApp();
   const [activeSection, pinSection] = useActiveSection();
 
   useEffect(() => {
@@ -285,17 +286,25 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
                 </div>
               )}
             </div>
-            <Row
-              title="Protected from cleanup"
-              desc={storage?.persisted
-                ? 'On — your library won’t be cleared automatically'
-                : 'Off — the browser may clear data when the disk is low'}
-            >
-              {storage && !storage.persisted && (
-                <button className="settings-btn" onClick={handlePersist}>Protect</button>
-              )}
-              {storage?.persisted && <span className="settings-badge">Protected</span>}
-            </Row>
+            {desktop || android ? (
+              // App storage isn't evicted like a browser's
+              <Row
+                title="Kept with the app"
+                desc="Only removed if you uninstall Ayame or clear its data"
+              />
+            ) : (
+              <Row
+                title="Protected from cleanup"
+                desc={storage?.persisted
+                  ? 'On — your library won’t be cleared automatically'
+                  : 'Off — the browser may clear data when the disk is low'}
+              >
+                {storage && !storage.persisted && (
+                  <button className="settings-btn" onClick={handlePersist}>Protect</button>
+                )}
+                {storage?.persisted && <span className="settings-badge">Protected</span>}
+              </Row>
+            )}
           </Section>
 
           <Section
@@ -352,12 +361,14 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
               </div>
               <div>
                 <dt>Edition</dt>
-                <dd>{desktop ? 'Windows desktop' : 'Web'}</dd>
+                <dd>{desktop ? 'Windows desktop' : android ? 'Android' : 'Web'}</dd>
               </div>
               <div>
                 <dt>Your data</dt>
                 <dd>
-                  {desktop ? 'Stored on this computer, in %APPDATA%\\Ayame' : 'Stored in this browser, on this device'}
+                  {desktop
+                    ? 'Stored on this computer, in %APPDATA%\\Ayame'
+                    : android ? 'Stored in the app, on this phone' : 'Stored in this browser, on this device'}
                   <span className="settings-facts-note">No account, no tracking</span>
                 </dd>
               </div>

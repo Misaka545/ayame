@@ -15,6 +15,20 @@
   --titlebar-h: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
 }
 
+/* Opaque strip behind the status bar, so scrolled content doesn't show
+   through it (the desktop title bar does the same job) */
+.native-app body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--titlebar-h);
+  z-index: 9500;
+  background: var(--bg-main);
+  pointer-events: none;
+}
+
 .app {
   min-height: 100vh;
   padding-top: var(--titlebar-h);
@@ -475,7 +489,7 @@ html.scroll-locked {
 /* ===== RESPONSIVE: TABLET (768px) ===== */
 @media (max-width: 768px) {
   .app {
-    padding: 0 1rem 6rem;
+    padding: var(--titlebar-h) 1rem 6rem;
   }
 
   .dashboard-layout {
@@ -506,7 +520,7 @@ html.scroll-locked {
 /* ===== RESPONSIVE: MOBILE (500px) ===== */
 @media (max-width: 500px) {
   .app {
-    padding: 0 0.75rem 5.5rem;
+    padding: var(--titlebar-h) 0.75rem 5.5rem;
   }
 
 
@@ -569,7 +583,7 @@ html.scroll-locked {
 /* ===== RESPONSIVE: VERY SMALL (360px) ===== */
 @media (max-width: 360px) {
   .app {
-    padding: 1rem 0.75rem 5.5rem;
+    padding: calc(1rem + var(--titlebar-h)) 0.75rem 5.5rem;
   }
 
   .app-title {
@@ -938,7 +952,7 @@ html.scroll-locked {
   bottom: 0;
   left: 0;
   right: 0;
-  height: 65px;
+  height: calc(65px + env(safe-area-inset-bottom, 0px));
   background: var(--bg-main);
   border-top: 1px solid var(--border-light);
   display: flex;
