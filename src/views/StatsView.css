@@ -546,6 +546,12 @@
   }
 }
 
+@media (max-width: 768px) {
+  .stats-view {
+    padding-top: 1rem;
+  }
+}
+
 @media (max-width: 640px) {
   .bento {
     gap: 0.65rem;

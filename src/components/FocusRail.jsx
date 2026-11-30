@@ -158,18 +158,13 @@ export function FocusRail({
       {/* Main Stage */}
       <div className="relative z-10 flex flex-1 flex-col justify-start px-0 md:px-8 pt-4 pb-6 md:py-6 overflow-y-auto overflow-x-hidden" style={{ fontFamily: 'var(--font-display)' }}>
         
-        {/* Mobile App Title (Stays at the very top) */}
-        <div className="flex md:hidden items-center gap-2 mb-2 mt-0 z-30 pointer-events-auto" style={{ padding: '0 1rem' }}>
-          <img src="/icon.png" alt="Ayame Logo" style={{ width: '24px', height: '24px', objectFit: 'contain' }} />
-          <h1 className="app-title" style={{ fontSize: '1.2rem', margin: 0 }}>Ayame</h1>
-        </div>
-
-        {/* Centered Content Wrapper (Balances the remaining space on mobile, spreads on desktop) */}
-        <div className="flex flex-col flex-1 justify-center md:justify-between gap-4 md:gap-0 mt-4 md:mt-0">
+        {/* Phones: title at the top like the other pages, the rail centred in the space below.
+            Desktop: header, rail and info spread over the height. */}
+        <div className="flex flex-col flex-1 justify-start md:justify-between gap-0">
           
           {/* Header Area */}
-          <div className="flex justify-between items-center w-full max-w-6xl mx-auto z-30 pointer-events-auto" style={{ padding: '0 1rem' }}>
-            <h2 className="text-xl md:text-2xl font-bold tracking-tight text-[color:var(--text-primary)]">
+          <div className="flex justify-between items-center w-full max-w-6xl mx-auto z-30 pointer-events-auto px-7 md:px-4">
+            <h2 className="text-[1.6rem] md:text-2xl font-bold tracking-[-0.03em] md:tracking-tight leading-tight text-[color:var(--text-primary)]">
               Next Discoveries
             </h2>
             {onShuffle && (
@@ -184,6 +179,7 @@ export function FocusRail({
               </button>
             )}
           </div>
+        <div className="flex flex-1 flex-col justify-center md:contents">
         {/* DRAGGABLE RAIL CONTAINER */}
         <motion.div
           className="relative mx-auto flex h-[360px] w-full max-w-6xl items-center justify-center perspective-[1200px] cursor-grab active:cursor-grabbing"
@@ -293,6 +289,7 @@ export function FocusRail({
             </AnimatePresence>
           </div>
 
+        </div>
         </div>
         {/* End of Centered Content Wrapper */}
         </div>

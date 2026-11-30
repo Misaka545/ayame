@@ -4,8 +4,9 @@ import {
   clearPairedHost, decodePairing, encodePairing, forgetPeer, getDeviceInfo, getPairedHost,
   getPeers, setDeviceName, syncWithPairedHost,
 } from '../lib/sync';
-import { desktopHost, httpTransport, isDesktopApp, isNativeApp, scanPairingCode, setHostPreferred } from '../lib/platform';
+import { desktopHost, httpTransport, isDesktopApp, isNativeApp, openAppSettings, requestCamera, setHostPreferred } from '../lib/platform';
 import { formatRelativeTime } from '../lib/history';
+import QrScanner from './QrScanner';
 import './SyncPanel.css';
 
 function DeviceName({ device, onChange }) {
@@ -185,6 +186,8 @@ function ClientPanel({ syncState, onSyncNow, onPaired }) {
   const [codeText, setCodeText] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [cameraBlocked, setCameraBlocked] = useState(false);
 
   useEffect(() => {
     // undefined means "still loading", so map "not paired" to null
@@ -220,15 +223,24 @@ function ClientPanel({ syncState, onSyncNow, onPaired }) {
 
   const scan = async () => {
     setError(null);
+    setCameraBlocked(false);
     try {
-      const text = await scanPairingCode();
-      if (text) {
-        setCodeText(text);
-        await pairWith(text);
-      }
+      if (await requestCamera()) setScanning(true);
+      else setCameraBlocked(true);
     } catch (err) {
       setError(err.message || String(err));
     }
+  };
+
+  const scanned = (text) => {
+    setScanning(false);
+    setCodeText(text);
+    pairWith(text);
+  };
+
+  const scanFailed = (err) => {
+    setScanning(false);
+    setError(err?.message || 'The camera could not be started.');
   };
 
   if (paired === undefined) return null;
@@ -255,7 +267,15 @@ function ClientPanel({ syncState, onSyncNow, onPaired }) {
           spellCheck={false}
           aria-label="Pairing code"
         />
+        {cameraBlocked && (
+          <p className="sync-error">
+            Ayame needs the camera to scan the code.{' '}
+            <button type="button" className="inline-link" onClick={() => openAppSettings()}>Allow it in Settings</button>
+            {' '}or paste the code instead.
+          </p>
+        )}
         {error && <p className="sync-error">{error}</p>}
+        {scanning && <QrScanner onResult={scanned} onCancel={() => setScanning(false)} onError={scanFailed} />}
         <button type="submit" className="settings-btn settings-btn-primary sync-connect-btn" disabled={busy || !codeText.trim()}>
           {busy ? 'Connecting…' : 'Connect'}
         </button>

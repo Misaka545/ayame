@@ -113,6 +113,8 @@ body {
   padding-bottom: env(safe-area-inset-bottom);
   transition: background-color var(--transition-smooth), color var(--transition-smooth);
   -webkit-text-size-adjust: 100%;
+  /* No grey/blue box flashing over tapped elements; buttons give their own feedback */
+  -webkit-tap-highlight-color: transparent;
 }
 
 [data-theme='dark'] body {
@@ -173,6 +175,17 @@ html.desktop-app {
 }
 
 html.desktop-app::-webkit-scrollbar {
+  display: none;
+}
+
+/* Phones: no scrollbars. Touch scrolling needs no handle, and Android's own
+   overlay bar fades in by itself where it helps */
+html.native-app,
+html.native-app * {
+  scrollbar-width: none;
+}
+
+html.native-app ::-webkit-scrollbar {
   display: none;
 }
 

@@ -346,8 +346,12 @@
 }
 
 @media (max-width: 768px) {
+  .settings-header {
+    margin-bottom: 1rem;
+  }
+
   .settings-view {
-    padding-top: 1.25rem;
+    padding-top: 1rem;
     /* clear the bottom tab bar */
     padding-bottom: calc(90px + env(safe-area-inset-bottom));
   }

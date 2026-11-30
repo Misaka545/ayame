@@ -10,25 +10,39 @@ export const isDesktopApp = () => !!wailsApp();
 /** The Android (Capacitor) app. */
 export const isNativeApp = () => Capacitor.isNativePlatform();
 
-/**
- * Android: scan the pairing QR code shown on the computer with Google's
- * ready-made scanner (no camera permission needed). Resolves to the code's
- * text, or null if the user backs out.
- */
-export async function scanPairingCode() {
-  const { BarcodeScanner, BarcodeFormat } = await import('@capacitor-mlkit/barcode-scanning');
-  const { available } = await BarcodeScanner.isGoogleBarcodeScannerModuleAvailable();
-  if (!available) {
-    await BarcodeScanner.installGoogleBarcodeScannerModule();
-    throw new Error('Getting the QR scanner ready (a one-time download from Google Play services). Try again in a moment.');
-  }
-  try {
-    const { barcodes } = await BarcodeScanner.scan({ formats: [BarcodeFormat.QrCode] });
-    return barcodes[0]?.rawValue ?? null;
-  } catch (err) {
-    if (/cancel/i.test(String(err?.message || err))) return null;
-    throw err;
-  }
+// In-app QR scanner: the camera runs behind the WebView (see QrScanner.jsx).
+const scannerPlugin = () => import('@capacitor-mlkit/barcode-scanning');
+
+/** Ask for the camera; true when it may be used. */
+export async function requestCamera() {
+  const { BarcodeScanner } = await scannerPlugin();
+  const { camera } = await BarcodeScanner.checkPermissions();
+  const ok = (state) => state === 'granted' || state === 'limited';
+  if (ok(camera)) return true;
+  return ok((await BarcodeScanner.requestPermissions()).camera);
+}
+
+export async function openAppSettings() {
+  const { BarcodeScanner } = await scannerPlugin();
+  await BarcodeScanner.openSettings();
+}
+
+/** Start the camera; onCodes gets the raw text of every QR code seen. Returns a stop function. */
+export async function startQrScan(onCodes) {
+  const { BarcodeScanner, BarcodeFormat } = await scannerPlugin();
+  const listener = await BarcodeScanner.addListener('barcodesScanned', ({ barcodes }) => {
+    onCodes(barcodes.map((b) => b.rawValue).filter(Boolean));
+  });
+  await BarcodeScanner.startScan({ formats: [BarcodeFormat.QrCode] });
+  const { available } = await BarcodeScanner.isTorchAvailable().catch(() => ({ available: false }));
+  return {
+    torch: available,
+    toggleTorch: () => BarcodeScanner.toggleTorch(),
+    stop: async () => {
+      await listener.remove();
+      await BarcodeScanner.stopScan();
+    },
+  };
 }
 
 // Thin wrappers around the Go methods in desktop/app.go

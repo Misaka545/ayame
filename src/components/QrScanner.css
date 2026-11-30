@@ -1,0 +1,129 @@
+/* While scanning, the camera is drawn behind the WebView: everything but the
+   scanner is hidden and the page itself turns transparent. */
+html.qr-scanning,
+html.qr-scanning body {
+  background: transparent !important;
+  background-image: none !important;
+}
+
+html.qr-scanning body > *:not(.qr-scanner),
+html.qr-scanning body::before {
+  visibility: hidden;
+}
+
+.qr-scanner {
+  --frame: min(68vw, 280px);
+  position: fixed;
+  inset: 0;
+  z-index: 20000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2rem;
+  padding: calc(var(--titlebar-h) + 1rem) 1.5rem calc(env(safe-area-inset-bottom, 0px) + 2rem);
+  color: #fff;
+  font-family: var(--font-display);
+  visibility: visible;
+}
+
+.qr-scanner-top {
+  position: absolute;
+  top: calc(var(--titlebar-h) + 0.75rem);
+  left: 1rem;
+  right: 1rem;
+  display: flex;
+  justify-content: space-between;
+}
+
+.qr-scanner-icon {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition: background-color 0.15s, transform 0.1s;
+}
+
+.qr-scanner-icon:active {
+  transform: scale(0.92);
+}
+
+.qr-scanner-icon.is-on {
+  background: #fff;
+  color: #111;
+}
+
+/* The window onto the camera; the huge shadow darkens everything around it */
+.qr-scanner-frame {
+  position: relative;
+  width: var(--frame);
+  height: var(--frame);
+  border-radius: 24px;
+  box-shadow: 0 0 0 200vmax rgba(8, 8, 10, 0.62);
+  overflow: hidden;
+}
+
+.qr-scanner-frame:not(.is-ready) {
+  box-shadow: 0 0 0 200vmax #0f1012;
+  background: #0f1012;
+}
+
+.qr-corner {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  border: 0 solid #fff;
+}
+
+.qr-corner.tl { top: 0; left: 0; border-top-width: 4px; border-left-width: 4px; border-top-left-radius: 24px; }
+.qr-corner.tr { top: 0; right: 0; border-top-width: 4px; border-right-width: 4px; border-top-right-radius: 24px; }
+.qr-corner.bl { bottom: 0; left: 0; border-bottom-width: 4px; border-left-width: 4px; border-bottom-left-radius: 24px; }
+.qr-corner.br { bottom: 0; right: 0; border-bottom-width: 4px; border-right-width: 4px; border-bottom-right-radius: 24px; }
+
+.qr-scanner-line {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 10%;
+  height: 2px;
+  border-radius: 2px;
+  background: #e87ba4;
+  box-shadow: 0 0 12px 2px rgba(232, 123, 164, 0.6);
+  animation: qr-sweep 2.2s ease-in-out infinite alternate;
+}
+
+@keyframes qr-sweep {
+  to { top: 90%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qr-scanner-line { animation: none; top: 50%; }
+}
+
+.qr-scanner-text {
+  max-width: 300px;
+  text-align: center;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+}
+
+.qr-scanner-title {
+  margin: 0 0 0.4rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.qr-scanner-hint {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.82);
+}

@@ -288,16 +288,26 @@
   font-size: 1.05rem;
   line-height: 1;
   cursor: pointer;
-  transition: background-color 0.15s, border-color 0.15s, transform 0.1s;
+  transition: background-color 0.2s, border-color 0.2s, color 0.2s, transform 0.12s;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
-.stepper button:hover:not(:disabled) {
-  border-color: var(--border-focus);
-  background: var(--bg-card);
+/* Hover only where there is a real pointer; on touch it would stay lit after a tap */
+@media (hover: hover) {
+  .stepper button:hover:not(:disabled) {
+    border-color: var(--border-focus);
+    background: var(--bg-card);
+  }
 }
 
+/* Press: a quick squeeze and the button fills with the text colour */
 .stepper button:active:not(:disabled) {
-  transform: scale(0.94);
+  transform: scale(0.88);
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+  color: var(--bg-main);
+  transition-duration: 0s, 0s, 0s, 0.08s;
 }
 
 .stepper button:disabled {
