@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 
 function loadTheme() {
   try {
@@ -21,6 +22,10 @@ export function useTheme() {
     }
     const metaTheme = document.getElementById('theme-color-meta');
     if (metaTheme) metaTheme.setAttribute('content', theme === 'dark' ? '#0f1012' : '#fcfbf9');
+    // Android: status bar icons readable on the current theme
+    if (Capacitor.isNativePlatform()) {
+      SystemBars.setStyle({ style: theme === 'dark' ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => {});
+    }
   }, [theme]);
 
   const toggleTheme = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));

@@ -1,0 +1,17 @@
+{
+  "appId": "app.ayame.tracker",
+  "appName": "Ayame",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#0f1012"
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    },
+    "SystemBars": {
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}

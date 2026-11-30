@@ -9,6 +9,12 @@
   --titlebar-h: 38px;
 }
 
+/* Android: the page runs edge to edge, so reserve the status bar the same
+   way the desktop reserves its title bar */
+.native-app {
+  --titlebar-h: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+}
+
 .app {
   min-height: 100vh;
   padding-top: var(--titlebar-h);

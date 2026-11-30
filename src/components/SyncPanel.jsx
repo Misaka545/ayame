@@ -4,7 +4,7 @@ import {
   clearPairedHost, decodePairing, encodePairing, forgetPeer, getDeviceInfo, getPairedHost,
   getPeers, setDeviceName, syncWithPairedHost,
 } from '../lib/sync';
-import { desktopHost, httpTransport, isDesktopApp, setHostPreferred } from '../lib/platform';
+import { desktopHost, httpTransport, isDesktopApp, isNativeApp, scanPairingCode, setHostPreferred } from '../lib/platform';
 import { formatRelativeTime } from '../lib/history';
 import './SyncPanel.css';
 
@@ -191,9 +191,10 @@ function ClientPanel({ syncState, onSyncNow, onPaired }) {
     getPairedHost().then((p) => setPaired(p ?? null));
   }, [syncState.lastSyncAt]);
 
-  const connect = async (e) => {
-    e.preventDefault();
-    const pairing = decodePairing(codeText);
+  const native = isNativeApp();
+
+  const pairWith = async (text) => {
+    const pairing = decodePairing(text);
     if (!pairing) {
       setError('That code doesn’t look right. Copy the whole code shown on your computer (it starts with “ayame-sync:”).');
       return;
@@ -212,14 +213,38 @@ function ClientPanel({ syncState, onSyncNow, onPaired }) {
     }
   };
 
+  const connect = (e) => {
+    e.preventDefault();
+    pairWith(codeText);
+  };
+
+  const scan = async () => {
+    setError(null);
+    try {
+      const text = await scanPairingCode();
+      if (text) {
+        setCodeText(text);
+        await pairWith(text);
+      }
+    } catch (err) {
+      setError(err.message || String(err));
+    }
+  };
+
   if (paired === undefined) return null;
 
   if (!paired) {
     return (
       <form className="sync-connect" onSubmit={connect}>
         <p className="setting-desc">
-          On your computer, open Ayame → <strong>Settings → Devices &amp; Sync</strong>, turn on phone sync, then paste the code shown there.
+          On your computer, open Ayame → <strong>Settings → Devices &amp; Sync</strong> and turn on phone sync.
+          {native ? ' Then scan the QR code shown there, or paste its text below.' : ' Then paste the code shown there.'}
         </p>
+        {native && (
+          <button type="button" className="settings-btn settings-btn-primary sync-scan-btn" onClick={scan} disabled={busy}>
+            Scan QR code
+          </button>
+        )}
         <input
           className="elegant-input"
           placeholder="ayame-sync:192.168.…"

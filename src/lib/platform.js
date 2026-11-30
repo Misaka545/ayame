@@ -1,10 +1,35 @@
 // Platform glue: the Wails desktop app (window.go / window.runtime) and the
 // HTTP transport used by phones/browsers to reach a desktop host.
+import { Capacitor } from '@capacitor/core';
 import { handleSyncRequest } from './sync';
 
 const wailsApp = () => (typeof window !== 'undefined' ? window.go?.main?.App : undefined);
 
 export const isDesktopApp = () => !!wailsApp();
+
+/** The Android (Capacitor) app. */
+export const isNativeApp = () => Capacitor.isNativePlatform();
+
+/**
+ * Android: scan the pairing QR code shown on the computer with Google's
+ * ready-made scanner (no camera permission needed). Resolves to the code's
+ * text, or null if the user backs out.
+ */
+export async function scanPairingCode() {
+  const { BarcodeScanner, BarcodeFormat } = await import('@capacitor-mlkit/barcode-scanning');
+  const { available } = await BarcodeScanner.isGoogleBarcodeScannerModuleAvailable();
+  if (!available) {
+    await BarcodeScanner.installGoogleBarcodeScannerModule();
+    throw new Error('Getting the QR scanner ready (a one-time download from Google Play services). Try again in a moment.');
+  }
+  try {
+    const { barcodes } = await BarcodeScanner.scan({ formats: [BarcodeFormat.QrCode] });
+    return barcodes[0]?.rawValue ?? null;
+  } catch (err) {
+    if (/cancel/i.test(String(err?.message || err))) return null;
+    throw err;
+  }
+}
 
 // Thin wrappers around the Go methods in desktop/app.go
 export const desktopHost = {

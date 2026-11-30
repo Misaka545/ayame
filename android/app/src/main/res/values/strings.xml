@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Ayame</string>
+    <string name="title_activity_main">Ayame</string>
+    <string name="package_name">app.ayame.tracker</string>
+    <string name="custom_url_scheme">app.ayame.tracker</string>
+</resources>

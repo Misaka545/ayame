@@ -169,3 +169,7 @@
 .sync-peers ul {
   margin-top: 0.6rem;
 }
+
+.sync-scan-btn {
+  align-self: flex-start;
+}

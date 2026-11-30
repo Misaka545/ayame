@@ -29,11 +29,11 @@ Your library is only saved on the device and browser you use it in.
 
 Only the AniList features use the internet: search sends the title you type, the AniList import sends the username, and the MyAnimeList import (optionally) sends the list's MyAnimeList ids to look up covers. Nothing else leaves your device.
 
-## Desktop app & Wi-Fi sync
+## Desktop & Android apps, Wi-Fi sync
 
 The `desktop/` folder wraps the web app in a native Windows window with [Wails](https://wails.io) (Go + the system WebView2), and adds a small sync server for the local network.
 
-- **Pair a device:** on the computer open Settings → Devices & Sync and turn on *Phone sync*. On the other device (phone app or browser), paste the pairing code (or scan the QR code once the Android app supports it).
+- **Pair a device:** on the computer open Settings → Devices & Sync and turn on *Phone sync*. In the Android app tap *Scan QR code* (or paste the code's text, which also works in a browser).
 - **What syncs:** entries, progress history and deletions, both ways. When the same entry was changed on both devices, the most recent change wins.
 - **Privacy:** data only travels inside your network, over plain HTTP, and is accepted only with the pairing token. *Make a new pairing code* revokes old pairings. Windows asks once whether Ayame may use private networks — allow it.
 
@@ -47,10 +47,20 @@ npm run desktop:build   # desktop/build/bin/Ayame.exe
 
 The desktop library lives in `%APPDATA%\Ayame`.
 
+The `android/` folder is a [Capacitor](https://capacitorjs.com) project around the same web app. It talks to the computer with native HTTP (so plain HTTP inside the home network works) and scans the pairing QR code with Google's code scanner, which needs no camera permission.
+
+Build it (needs the Android SDK; Android Studio's bundled JDK works as `JAVA_HOME`):
+
+```bash
+npm run android:build   # android/app/build/outputs/apk/debug/app-debug.apk
+npm run android:open    # open the project in Android Studio
+```
+
 ## Tech Stack
 
 - React 19 + Vite 8
 - Wails v2 (Go) for the Windows app and its LAN sync server
+- Capacitor 8 for the Android app
 - IndexedDB (no backend)
 - framer-motion, Lenis, Tailwind CSS (utility classes) + vanilla CSS
 - AniList GraphQL API for search
