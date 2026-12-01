@@ -43,8 +43,10 @@ Only the AniList features use the internet: search sends the title you type, the
 2. On the phone, open the same screen and tap *Scan QR code*. Allow the camera the first time. In a browser you can paste the code's text instead.
 3. The phone then syncs whenever the app opens or comes back to the foreground (at most once a minute), and on demand.
 
-- **What syncs:** entries, progress history and deletions, both ways. When the same entry changed on both sides, the most recent change wins.
-- **Privacy:** data stays inside your network, over plain HTTP on port 47821, and is accepted only with the pairing token. *Make a new pairing code* revokes every earlier pairing.
+- **What syncs:** entries, progress history, custom covers and deletions, both ways. When the same entry changed on both sides, the most recent change wins. Syncs are refused while the two devices' clocks are more than 5 minutes apart.
+- **Privacy:** data stays inside your network (port 47821). The pairing code is never sent: both devices turn it into a key, and every message is encrypted with it (AES-256-GCM), so others on the same Wi-Fi can neither read your library nor take over the pairing. *Make a new pairing code* revokes every earlier pairing.
+- **Covers** are sent only to a device that doesn't have them yet, so everyday syncs stay small.
+- Both devices need this version of Ayame (sync protocol 2); an older one is told to update. A browser can sync only from a secure page (the app, `localhost` or HTTPS), since encryption needs WebCrypto.
 - Windows asks once whether Ayame may use private networks. Allow it, or phones can't reach the computer.
 
 ## Getting started
@@ -117,7 +119,7 @@ src/
     useTheme.js           Light/dark theme
     useLayout.js          Breakpoints and the collapsible sidebar
   lib/
-    db.js                 IndexedDB storage (items and history)
+    db.js                 IndexedDB storage (items, history, covers by hash)
     items.js              Entry validation, timestamps, filtering, sorting
     history.js            History merging, streaks, relative times
     stats.js              Derived statistics for the Stats tab
@@ -125,6 +127,8 @@ src/
     anilist.js            AniList search and import queries
     importers.js          MyAnimeList/AniList parsing and merge planning
     sync.js               Device identity, merge-based sync protocol, pairing codes
+    syncCrypto.js         Sync encryption (key from the pairing code; matches desktop/synccrypto.go)
+    sha256.js             Content hashes for covers
     platform.js           Desktop bridge, native HTTP, camera and QR scanning
     smoothScroll.js       Lenis setup and scroll locking
   views/                  Home (Dashboard), Library, Stats and Settings

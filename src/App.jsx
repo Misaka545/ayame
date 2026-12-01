@@ -15,7 +15,7 @@ import { useSync } from './hooks/useSync';
 import { useTheme } from './hooks/useTheme';
 import { useIsMobile, useSidebarCollapsed } from './hooks/useLayout';
 import { isDesktopApp } from './lib/platform';
-import { requestPersistentStorage } from './lib/db';
+import { pruneCovers, requestPersistentStorage } from './lib/db';
 import { DEFAULT_LIBRARY_VIEW } from './lib/items';
 import { collectTags, normalizeTags } from './lib/tags';
 import { initSmoothScroll, destroySmoothScroll, scrollToTop, setScrollPausedByView } from './lib/smoothScroll';
@@ -73,8 +73,10 @@ export default function App() {
   const tagSuggestions = useMemo(() => collectTags(items).map((t) => t.tag), [items]);
 
   // Data only lives on this device, so ask the browser not to evict it.
+  // Also drop custom covers no entry uses any more (replaced or deleted).
   useEffect(() => {
     requestPersistentStorage();
+    pruneCovers().catch((err) => console.error('Could not clean up covers:', err));
   }, []);
 
   // Lenis smooth scrolling for the whole app (skipped for reduced-motion users)

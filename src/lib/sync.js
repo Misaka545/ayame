@@ -1,18 +1,27 @@
 // Peer-to-peer sync over the local network (no cloud).
 //
 // One device (the desktop app) acts as host; others connect to it with the
-// address + one-time token shown in its pairing QR code. A sync is a single
-// exchange: the client sends what changed since its last push and asks for
-// what changed on the host since its last pull. Both sides merge with
-// last-writer-wins (see applyRemoteChanges in db.js).
+// address + one-time token shown in its pairing QR code. The token is never
+// sent: it is the key that encrypts every message (syncCrypto.js).
+//
+// A sync is one exchange of records, then (only if needed) one of covers:
+// 1. The client sends what changed since its last push and asks for what
+//    changed on the host since its last pull. Both sides merge with
+//    last-writer-wins (see applyRemoteChanges in db.js). Records only point
+//    to their cover by hash, and the host lists the covers it is missing.
+// 2. The client sends those covers and asks for the ones it is missing.
+//    Each side checks that a cover matches its hash before keeping it.
 //
 // Watermarks are kept per peer and per direction, each in the clock of the
 // device that produced the changes, so clock differences between devices
 // don't lose updates.
 
-import { applyRemoteChanges, getChangesSince, getMeta, newId, setMeta } from './db';
+import {
+  applyRemoteChanges, getChangesSince, getCovers, getMeta, missingCoverRefs, newId, putCovers, setMeta,
+} from './db';
 
-export const SYNC_PROTOCOL = 1;
+// 2: encrypted messages, covers exchanged by hash.
+export const SYNC_PROTOCOL = 2;
 
 // ---- identity ----
 
@@ -103,23 +112,34 @@ export function clockSkewError(remoteNow, localNow = Date.now()) {
 // ---- host side ----
 
 /**
- * Handle one sync request from a client (called by the desktop's LAN server
- * bridge after it has checked the pairing token).
- * request: { protocol, deviceId, deviceName, sentAt, since, changes }
+ * Handle one request from a client (called by the desktop's LAN server bridge
+ * once the message has decrypted with the pairing key).
+ * request: { kind: 'records', protocol, deviceId, deviceName, requestId, sentAt, since, changes }
+ *      or  { kind: 'covers',  protocol, deviceId, requestId, sentAt, covers, want }
+ * The answer echoes requestId, so the client can tell it isn't a replay.
  */
 export async function handleSyncRequest(request) {
+  const requestId = typeof request?.requestId === 'string' ? request.requestId.slice(0, 64) : undefined;
+  const answer = (body) => ({ ...body, requestId });
   if (request?.protocol !== SYNC_PROTOCOL) {
-    return { error: 'Incompatible app versions. Update Ayame on both devices.' };
+    return answer({ error: 'Incompatible app versions. Update Ayame on both devices.' });
   }
   const { deviceId } = request;
   if (typeof deviceId !== 'string' || !deviceId || deviceId.length > 100) {
-    return { error: 'The other device sent an invalid request.' };
+    return answer({ error: 'The other device sent an invalid request.' });
   }
   // Checked before merging anything: wrong timestamps can't be taken back.
   const skew = clockSkewError(request.sentAt);
-  if (skew) return { error: skew };
-  const startedAt = new Date().toISOString();
+  if (skew) return answer({ error: skew });
+
   const me = await getDeviceInfo();
+  if (request.kind === 'covers') {
+    const stored = await putCovers(request.covers);
+    const covers = await getCovers(request.want);
+    return answer({ protocol: SYNC_PROTOCOL, deviceId: me.id, covers, stored });
+  }
+
+  const startedAt = new Date().toISOString();
   const received = await applyRemoteChanges(request.changes, { from: deviceId });
   // Everything that changed here since the client's last pull, except the
   // versions the client itself sent us.
@@ -129,22 +149,40 @@ export async function handleSyncRequest(request) {
     lastSyncAt: startedAt,
     role: 'client',
   });
-  return {
+  return answer({
     protocol: SYNC_PROTOCOL,
     deviceId: me.id,
     deviceName: me.name,
     now: startedAt,
     changes,
     received,
-  };
+    // Covers the host's entries point to but it doesn't have: the client
+    // sends the ones it has in the covers step.
+    missingCovers: await missingCoverRefs(),
+  });
 }
 
 // ---- client side ----
 
+function checkAnswer(response, requestId) {
+  if (!response || response.error) {
+    throw new Error(response?.error || 'The other device did not answer.');
+  }
+  if (response.protocol !== SYNC_PROTOCOL) {
+    throw new Error('Incompatible app versions. Update Ayame on both devices.');
+  }
+  if (response.requestId !== requestId) {
+    throw new Error('The other device sent an answer to a different request. Try again.');
+  }
+  if (typeof response.deviceId !== 'string' || !response.deviceId) {
+    throw new Error('The other device sent an invalid answer.');
+  }
+}
+
 /**
  * Run one sync with a host. `send(request)` delivers the request and resolves
- * with the host's JSON response (HTTP in the apps, direct call in tests).
- * Returns { sent, received, peer }.
+ * with the host's JSON response (encrypted HTTP in the apps, a direct call in
+ * tests). Returns { sent, received, covers: { sent, received }, peer }.
  */
 export async function syncWithHost(send, { hostId } = {}) {
   const me = await getDeviceInfo();
@@ -156,24 +194,19 @@ export async function syncWithHost(send, { hostId } = {}) {
   const pushStartedAt = new Date().toISOString();
   const outgoing = await getChangesSince(known?.pushedUpTo || null, { excludeFrom: known?.id });
 
+  const requestId = newId();
   const response = await send({
+    kind: 'records',
     protocol: SYNC_PROTOCOL,
     deviceId: me.id,
     deviceName: me.name,
+    requestId,
     sentAt: new Date().toISOString(),
     since: known?.pulledUpTo || null,
     changes: outgoing,
   });
-
-  if (!response || response.error) {
-    throw new Error(response?.error || 'The other device did not answer.');
-  }
-  if (response.protocol !== SYNC_PROTOCOL) {
-    throw new Error('Incompatible app versions. Update Ayame on both devices.');
-  }
-  if (typeof response.deviceId !== 'string' || !response.deviceId || !isIso(response.now)) {
-    throw new Error('The other device sent an invalid answer.');
-  }
+  checkAnswer(response, requestId);
+  if (!isIso(response.now)) throw new Error('The other device sent an invalid answer.');
 
   const received = await applyRemoteChanges(response.changes, { from: response.deviceId });
   const peer = await updatePeer(response.deviceId, {
@@ -184,7 +217,32 @@ export async function syncWithHost(send, { hostId } = {}) {
     pulledUpTo: rewind(response.now), // host's clock
   });
 
-  return { sent: countChanges(outgoing), received: (received.items || 0) + (received.history || 0), peer };
+  // Covers, only when one side lacks some. This also fills gaps left by an
+  // earlier sync that stopped half-way, because both lists cover everything.
+  const give = await getCovers(response.missingCovers);
+  const want = await missingCoverRefs();
+  const covers = { sent: give.length, received: 0 };
+  if (give.length || want.length) {
+    const coversId = newId();
+    const answer = await send({
+      kind: 'covers',
+      protocol: SYNC_PROTOCOL,
+      deviceId: me.id,
+      requestId: coversId,
+      sentAt: new Date().toISOString(),
+      covers: give,
+      want,
+    });
+    checkAnswer(answer, coversId);
+    covers.received = await putCovers(answer.covers);
+  }
+
+  return {
+    sent: countChanges(outgoing),
+    received: (received.items || 0) + (received.history || 0),
+    covers,
+    peer,
+  };
 }
 
 // ---- pairing codes ----

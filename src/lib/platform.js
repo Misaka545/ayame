@@ -1,7 +1,8 @@
 // Platform glue: the Wails desktop app (window.go / window.runtime) and the
 // HTTP transport used by phones/browsers to reach a desktop host.
 import { Capacitor } from '@capacitor/core';
-import { handleSyncRequest } from './sync';
+import { handleSyncRequest, SYNC_PROTOCOL } from './sync';
+import { AAD_REQUEST, AAD_RESPONSE, open, seal } from './syncCrypto';
 
 const wailsApp = () => (typeof window !== 'undefined' ? window.go?.main?.App : undefined);
 
@@ -126,17 +127,33 @@ export function initDesktopSync(onSynced) {
   if (isHostPreferred()) desktopHost.start().catch((err) => console.error('Could not start sync host:', err));
 }
 
-/** HTTP transport for syncWithHost: POSTs to the desktop's LAN server. */
+// What the computer's sync server speaks (null when it can't be reached).
+async function hostProtocol(host, port) {
+  try {
+    const res = await fetch(`http://${host}:${port}/ayame/ping`, { signal: AbortSignal.timeout(5000) });
+    const json = await res.json();
+    return json?.app === 'ayame' && Number.isInteger(json.protocol) ? json.protocol : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * HTTP transport for syncWithHost: POSTs to the desktop's LAN server. Each
+ * message is encrypted with a key made from the pairing code, which itself
+ * never leaves the device.
+ */
 export function httpTransport({ host, port, token }) {
   return async (request) => {
+    const body = JSON.stringify(await seal(token, request, AAD_REQUEST));
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 120_000);
     let res;
     try {
       res = await fetch(`http://${host}:${port}/ayame/sync`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify(request),
+        headers: { 'Content-Type': 'application/json' },
+        body,
         signal: controller.signal,
       });
     } catch {
@@ -147,7 +164,21 @@ export function httpTransport({ host, port, token }) {
       clearTimeout(timer);
     }
     const json = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(json?.error || `Sync failed (${res.status}).`);
-    return json;
+    if (!res.ok) {
+      // An older computer app still expects the code in the clear and
+      // answers 401; say what actually helps.
+      if (res.status === 401) {
+        const protocol = await hostProtocol(host, port);
+        if (protocol != null && protocol < SYNC_PROTOCOL) {
+          throw new Error('Update Ayame on your computer to keep syncing with this phone.');
+        }
+      }
+      throw new Error(json?.error || `Sync failed (${res.status}).`);
+    }
+    try {
+      return await open(token, json, AAD_RESPONSE);
+    } catch {
+      throw new Error("Your computer's answer could not be read. Scan the pairing code on your computer again.");
+    }
   };
 }

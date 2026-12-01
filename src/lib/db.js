@@ -9,10 +9,18 @@
 // - deletedAt: deletes leave a small tombstone so peers learn about them.
 // - receivedFrom: id of the peer this exact version came from (cleared by any
 //   local write). Lets a sync skip sending a record back to the device that
-//   just sent it, which matters because covers are stored inline.
+//   just sent it.
+//
+// Covers (v3): custom covers (data: URLs) live in their own `covers` store,
+// keyed by the SHA-256 of their content. Entries keep only `coverRef`, so a
+// progress tap or a sync no longer copies the whole image; covers are
+// exchanged separately, only when a device lacks one. Reads put the image
+// back into `coverUrl`, so the rest of the app never sees the difference.
+import { isCoverHash, sha256Hex } from './sha256';
 
 let DB_NAME = 'ayame';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
+const EPOCH = new Date(0).toISOString();
 
 let dbPromise = null;
 
@@ -41,6 +49,30 @@ export function newId() {
 function createHistoryStore(db) {
   const history = db.createObjectStore('history', { keyPath: 'id' });
   history.createIndex('itemId', 'itemId');
+  history.createIndex('changedAt', 'changedAt');
+}
+
+function ensureChangedAtIndex(store) {
+  if (!store.indexNames.contains('changedAt')) store.createIndex('changedAt', 'changedAt');
+}
+
+// v3 upgrade, record by record: give every record a changedAt (the index
+// only lists records that have one) and move inline covers to `covers`.
+function upgradeRecords(store, covers) {
+  store.openCursor().onsuccess = (e) => {
+    const cursor = e.target.result;
+    if (!cursor) return;
+    const r = cursor.value;
+    let next = r;
+    if (!r.changedAt) next = { ...next, changedAt: r.updatedAt || r.createdAt || r.at || EPOCH };
+    if (covers && typeof r.coverUrl === 'string' && r.coverUrl.startsWith('data:')) {
+      const hash = sha256Hex(r.coverUrl);
+      covers.put({ hash, data: r.coverUrl });
+      next = { ...next, coverUrl: '', coverRef: hash };
+    }
+    if (next !== r) cursor.update(next);
+    cursor.continue();
+  };
 }
 
 function openDb() {
@@ -52,6 +84,8 @@ function openDb() {
       const tx = req.transaction;
       if (!db.objectStoreNames.contains('items')) db.createObjectStore('items', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
+      if (!db.objectStoreNames.contains('covers')) db.createObjectStore('covers', { keyPath: 'hash' });
+      ensureChangedAtIndex(tx.objectStore('items'));
 
       if (!db.objectStoreNames.contains('history')) {
         createHistoryStore(db);
@@ -67,6 +101,15 @@ function openDb() {
             store.put({ ...r, id: newId(), updatedAt: r.updatedAt || r.at, changedAt: r.at });
           }
         };
+      }
+
+      if (event.oldVersion > 0 && event.oldVersion < 3) {
+        upgradeRecords(tx.objectStore('items'), tx.objectStore('covers'));
+        // A v1 history store is rebuilt above with changedAt already set.
+        if (event.oldVersion >= 2) {
+          ensureChangedAtIndex(tx.objectStore('history'));
+          upgradeRecords(tx.objectStore('history'), null);
+        }
       }
     };
     req.onsuccess = () => {
@@ -134,29 +177,126 @@ const tombstone = (record) => {
 };
 const alive = (r) => !r.deletedAt;
 
+// ---- covers ----
+
+// The image last read or written for each cover hash. Re-saving an entry
+// (every progress tap) then neither re-hashes nor re-writes its cover.
+const coverCache = new Map();
+
+const MAX_COVER_LENGTH = 2 * 1024 * 1024;
+const isCoverData = (v) => typeof v === 'string' && v.startsWith('data:image/') && v.length <= MAX_COVER_LENGTH;
+
+/** The stored form of an entry: a custom cover becomes a coverRef. */
+async function dehydrate(item, covers) {
+  const { coverUrl, coverRef } = item;
+  if (typeof coverUrl === 'string' && coverUrl.startsWith('data:')) {
+    const hash = coverRef && coverCache.get(coverRef) === coverUrl ? coverRef : sha256Hex(coverUrl);
+    if (coverCache.get(hash) !== coverUrl) {
+      await promisify(covers.put({ hash, data: coverUrl }));
+      coverCache.set(hash, coverUrl);
+    }
+    return { ...item, coverUrl: '', coverRef: hash };
+  }
+  if (coverRef) {
+    // A web cover replaced the custom one, or it was removed: drop the ref.
+    // It stays only while the image hasn't arrived from a peer yet.
+    const waiting = !coverUrl && !coverCache.has(coverRef) && !(await promisify(covers.count(coverRef)));
+    if (!waiting) {
+      const { coverRef: _ref, ...rest } = item;
+      return rest;
+    }
+  }
+  return item;
+}
+
+/** Entries as the app uses them: coverUrl holds the image again. */
+function hydrate(items, coverRecords) {
+  coverCache.clear();
+  for (const c of coverRecords) coverCache.set(c.hash, c.data);
+  return items.map((i) => (i.coverRef ? { ...i, coverUrl: coverCache.get(i.coverRef) || '' } : i));
+}
+
+/** Cover records for these hashes (the ones this device has). */
+export async function getCovers(hashes) {
+  const wanted = [...new Set((Array.isArray(hashes) ? hashes : []).filter(isCoverHash))];
+  if (!wanted.length) return [];
+  return transact(['covers'], 'readonly', async ({ covers }) => {
+    const found = await Promise.all(wanted.map((h) => promisify(covers.get(h))));
+    return found.filter(Boolean);
+  });
+}
+
+/** Store covers from a peer; each must match its hash. Returns how many were new. */
+export async function putCovers(list) {
+  const valid = (Array.isArray(list) ? list : []).filter(
+    (c) => c && isCoverHash(c.hash) && isCoverData(c.data) && sha256Hex(c.data) === c.hash
+  );
+  if (!valid.length) return 0;
+  const added = await transact(['covers'], 'readwrite', async ({ covers }) => {
+    let n = 0;
+    for (const { hash, data } of valid) {
+      if (!(await promisify(covers.count(hash)))) n += 1;
+      await promisify(covers.put({ hash, data }));
+    }
+    return n;
+  });
+  for (const { hash, data } of valid) coverCache.set(hash, data);
+  if (added) notify('items');
+  return added;
+}
+
+async function coverRefsAndKeys(stores) {
+  const [items, keys] = await Promise.all([promisify(stores.items.getAll()), promisify(stores.covers.getAllKeys())]);
+  const refs = new Set(items.filter(alive).map((i) => i.coverRef).filter(isCoverHash));
+  return { refs, keys: new Set(keys) };
+}
+
+/** Covers that entries here point to but this device doesn't have yet. */
+export async function missingCoverRefs() {
+  return transact(['items', 'covers'], 'readonly', async (stores) => {
+    const { refs, keys } = await coverRefsAndKeys(stores);
+    return [...refs].filter((h) => !keys.has(h));
+  });
+}
+
+/** Delete covers no entry uses any more (replaced or deleted). */
+export async function pruneCovers() {
+  const removed = await transact(['items', 'covers'], 'readwrite', async (stores) => {
+    const { refs, keys } = await coverRefsAndKeys(stores);
+    const unused = [...keys].filter((h) => !refs.has(h));
+    await Promise.all(unused.map((h) => promisify(stores.covers.delete(h))));
+    return unused;
+  });
+  removed.forEach((h) => coverCache.delete(h));
+  return removed.length;
+}
+
 // ---- items ----
 
 export async function getAllItems() {
-  const all = await transact(['items'], 'readonly', ({ items }) => promisify(items.getAll()));
-  return all.filter(alive);
+  const [items, covers] = await transact(['items', 'covers'], 'readonly', (s) =>
+    Promise.all([promisify(s.items.getAll()), promisify(s.covers.getAll())])
+  );
+  return hydrate(items.filter(alive), covers);
 }
 
+const writeItem = async (stores, item) => promisify(stores.items.put(stamp(await dehydrate(item, stores.covers))));
+
 export async function putItem(item) {
-  await transact(['items'], 'readwrite', ({ items }) => promisify(items.put(stamp(item))));
+  await transact(['items', 'covers'], 'readwrite', (stores) => writeItem(stores, item));
   notify('items');
 }
 
 export async function putItems(list) {
-  await transact(['items'], 'readwrite', ({ items }) => Promise.all(list.map((i) => promisify(items.put(stamp(i))))));
-  notify('items');
+  await putItemsAndHistory(list);
 }
 
 /** Write entries and history records together: all of them, or none on failure. */
 export async function putItemsAndHistory(itemList, historyList = []) {
-  await transact(['items', 'history'], 'readwrite', ({ items, history }) =>
+  await transact(['items', 'covers', 'history'], 'readwrite', (stores) =>
     Promise.all([
-      ...itemList.map((i) => promisify(items.put(stamp(i)))),
-      ...historyList.map((h) => promisify(history.put(stamp(h)))),
+      ...itemList.map((i) => writeItem(stores, i)),
+      ...historyList.map((h) => promisify(stores.history.put(stamp(h)))),
     ])
   );
   notify('items');
@@ -201,7 +341,6 @@ export async function deleteHistory(id) {
 // ---- sync support ----
 
 const SYNC_STORES = ['items', 'history'];
-const changedTime = (r) => r.changedAt || r.updatedAt || r.createdAt || '';
 
 // The device-local bookkeeping fields never travel to a peer.
 const forPeer = ({ changedAt: _c, receivedFrom: _f, ...rest }) => rest;
@@ -214,9 +353,12 @@ export async function getChangesSince(since, { excludeFrom } = {}) {
   return transact(SYNC_STORES, 'readonly', async (stores) => {
     const out = {};
     for (const name of SYNC_STORES) {
-      const all = await promisify(stores[name].getAll());
-      out[name] = all
-        .filter((r) => (!since || changedTime(r) > since) && (excludeFrom == null || r.receivedFrom !== excludeFrom))
+      // Only the records changed since then are read (changedAt index).
+      const changed = await promisify(
+        since ? stores[name].index('changedAt').getAll(IDBKeyRange.lowerBound(since, true)) : stores[name].getAll()
+      );
+      out[name] = changed
+        .filter((r) => excludeFrom == null || r.receivedFrom !== excludeFrom)
         .map(forPeer);
     }
     return out;
@@ -242,7 +384,7 @@ const validId = (id) => (typeof id === 'string' && id.length > 0 && id.length <=
  */
 export async function applyRemoteChanges(changes, { from } = {}) {
   const now = new Date().toISOString();
-  const applied = await transact(SYNC_STORES, 'readwrite', async (stores) => {
+  const applied = await transact([...SYNC_STORES, 'covers'], 'readwrite', async (stores) => {
     const counts = {};
     for (const name of SYNC_STORES) {
       counts[name] = 0;
@@ -250,9 +392,13 @@ export async function applyRemoteChanges(changes, { from } = {}) {
       for (const incoming of list) {
         if (!incoming || typeof incoming !== 'object' || !validId(incoming.id)) continue;
         if (incoming.updatedAt != null && typeof incoming.updatedAt !== 'string') continue;
+        // A peer's records already carry coverRefs (kept as they are, even if
+        // the image hasn't arrived yet); an inline cover is moved out like ours.
+        const inlineCover = name === 'items' && typeof incoming.coverUrl === 'string' && incoming.coverUrl.startsWith('data:');
+        const candidate = inlineCover ? await dehydrate(forPeer(incoming), stores.covers) : forPeer(incoming);
         const local = await promisify(stores[name].get(incoming.id));
-        if (incomingWins(local, incoming)) {
-          const record = { ...forPeer(incoming), changedAt: now };
+        if (incomingWins(local, candidate)) {
+          const record = { ...candidate, changedAt: now };
           if (from != null) record.receivedFrom = from;
           await promisify(stores[name].put(record));
           counts[name] += 1;
