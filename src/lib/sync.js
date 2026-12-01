@@ -9,19 +9,24 @@
 //    changed on the host since its last pull. Both sides merge with
 //    last-writer-wins (see applyRemoteChanges in db.js). Records only point
 //    to their cover by hash, and the host lists the covers it is missing.
-// 2. The client sends those covers and asks for the ones it is missing.
-//    Each side checks that a cover matches its hash before keeping it.
+// 2. The client sends those covers and asks for the ones it is missing, in
+//    batches (covers are kept full size). Each side checks that a cover
+//    matches its hash before keeping it.
 //
 // Watermarks are kept per peer and per direction, each in the clock of the
 // device that produced the changes, so clock differences between devices
 // don't lose updates.
 
 import {
-  applyRemoteChanges, getChangesSince, getCovers, getMeta, missingCoverRefs, newId, putCovers, setMeta,
+  applyRemoteChanges, getChangesSince, getCovers, getMeta, hasCovers, missingCoverRefs, newId, putCovers, setMeta,
 } from './db';
 
 // 2: encrypted messages, covers exchanged by hash.
 export const SYNC_PROTOCOL = 2;
+
+// Image data per covers request/answer. Well under the computer's request
+// limit even after encryption and base64.
+const COVER_BATCH_BYTES = 24 * 1024 * 1024;
 
 // ---- identity ----
 
@@ -135,8 +140,13 @@ export async function handleSyncRequest(request) {
   const me = await getDeviceInfo();
   if (request.kind === 'covers') {
     const stored = await putCovers(request.covers);
-    const covers = await getCovers(request.want);
-    return answer({ protocol: SYNC_PROTOCOL, deviceId: me.id, covers, stored });
+    const want = Array.isArray(request.want) ? request.want : [];
+    // One batch of what was asked for; `unknown` lists what this device
+    // doesn't have, so the client stops asking for it.
+    const covers = await getCovers(want, { maxBytes: COVER_BATCH_BYTES });
+    const have = await hasCovers(want);
+    const unknown = want.filter((h) => !have.has(h));
+    return answer({ protocol: SYNC_PROTOCOL, deviceId: me.id, covers, unknown, stored });
   }
 
   const startedAt = new Date().toISOString();
@@ -219,10 +229,16 @@ export async function syncWithHost(send, { hostId } = {}) {
 
   // Covers, only when one side lacks some. This also fills gaps left by an
   // earlier sync that stopped half-way, because both lists cover everything.
-  const give = await getCovers(response.missingCovers);
-  const want = await missingCoverRefs();
-  const covers = { sent: give.length, received: 0 };
-  if (give.length || want.length) {
+  // Covers are full-size originals, so they go in batches of COVER_BATCH_BYTES
+  // each way until both sides have everything they can get.
+  let give = await hasCovers(response.missingCovers).then((have) => [...have]);
+  let want = await missingCoverRefs();
+  const covers = { sent: 0, received: 0 };
+  while (give.length || want.length) {
+    const batch = await getCovers(give, { maxBytes: COVER_BATCH_BYTES });
+    const sending = new Set(batch.map((c) => c.hash));
+    give = give.filter((h) => !sending.has(h));
+
     const coversId = newId();
     const answer = await send({
       kind: 'covers',
@@ -230,11 +246,18 @@ export async function syncWithHost(send, { hostId } = {}) {
       deviceId: me.id,
       requestId: coversId,
       sentAt: new Date().toISOString(),
-      covers: give,
+      covers: batch,
       want,
     });
     checkAnswer(answer, coversId);
-    covers.received = await putCovers(answer.covers);
+    covers.sent += batch.length;
+
+    const got = Array.isArray(answer.covers) ? answer.covers : [];
+    covers.received += await putCovers(got);
+    const settled = new Set([...got.map((c) => c?.hash), ...(Array.isArray(answer.unknown) ? answer.unknown : [])]);
+    const before = want.length;
+    want = want.filter((h) => !settled.has(h));
+    if (!batch.length && want.length === before) break; // the host can't help with the rest
   }
 
   return {

@@ -119,7 +119,8 @@ src/
     useTheme.js           Light/dark theme
     useLayout.js          Breakpoints and the collapsible sidebar
   lib/
-    db.js                 IndexedDB storage (items, history, covers by hash)
+    db.js                 IndexedDB storage (items, history, covers as Blobs by hash)
+    coverData.js          Cover Blob <-> data: URL conversion and hashing
     items.js              Entry validation, timestamps, filtering, sorting
     history.js            History merging, streaks, relative times
     stats.js              Derived statistics for the Stats tab

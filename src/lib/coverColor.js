@@ -3,12 +3,11 @@
 // (e.g. a remote image without CORS headers) by returning null.
 import { useEffect, useState } from 'react';
 
-const cache = new Map(); // url -> [r, g, b] | null
-// Keys can be whole data: URLs (custom covers), so keep only recent ones.
-const MAX_CACHED = 100;
+const cache = new Map(); // key (cover hash or web URL) -> [r, g, b] | null
+const MAX_CACHED = 200;
 
-function remember(url, rgb) {
-  cache.set(url, rgb);
+function remember(key, rgb) {
+  cache.set(key, rgb);
   if (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value);
 }
 
@@ -59,23 +58,27 @@ function load(url) {
   });
 }
 
-/** [r, g, b] of the cover's dominant colour, or null while loading / unknown. */
-export function useCoverColor(url) {
-  const [result, setResult] = useState(() => (url && cache.has(url) ? { url, rgb: cache.get(url) } : null));
+/**
+ * [r, g, b] of the cover's dominant colour, or null while loading / unknown.
+ * `src` is what to read (it may be a short-lived object URL); `key` names the
+ * cover for the cache (its hash or web URL).
+ */
+export function useCoverColor(src, key = src) {
+  const [result, setResult] = useState(() => (key && cache.has(key) ? { key, rgb: cache.get(key) } : null));
 
   useEffect(() => {
-    if (!url || cache.has(url)) return;
+    if (!src || !key || cache.has(key)) return;
     let alive = true;
-    load(url).then((rgb) => {
-      remember(url, rgb);
-      if (alive) setResult({ url, rgb });
+    load(src).then((rgb) => {
+      remember(key, rgb);
+      if (alive) setResult({ key, rgb });
     });
     return () => {
       alive = false;
     };
-  }, [url]);
+  }, [src, key]);
 
-  if (!url) return null;
-  if (cache.has(url)) return cache.get(url);
-  return result?.url === url ? result.rgb : null;
+  if (!key) return null;
+  if (cache.has(key)) return cache.get(key);
+  return result?.key === key ? result.rgb : null;
 }

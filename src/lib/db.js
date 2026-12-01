@@ -11,15 +11,17 @@
 //   local write). Lets a sync skip sending a record back to the device that
 //   just sent it.
 //
-// Covers (v3): custom covers (data: URLs) live in their own `covers` store,
-// keyed by the SHA-256 of their content. Entries keep only `coverRef`, so a
-// progress tap or a sync no longer copies the whole image; covers are
-// exchanged separately, only when a device lacks one. Reads put the image
-// back into `coverUrl`, so the rest of the app never sees the difference.
-import { isCoverHash, sha256Hex } from './sha256';
+// Covers: custom covers live in their own `covers` store as Blobs ({ hash,
+// blob }), keyed by the SHA-256 of their canonical data: URL (coverData.js).
+// Entries keep only `coverRef`, so a progress tap or a sync never copies the
+// image, and loading the library never reads it: a cover is fetched only
+// when it is about to be shown (useCoverSrc), and big Blobs stay on disk.
+// Covers are exchanged with peers separately, only when a device lacks one.
+import { isCoverHash } from './sha256';
+import { coverFromDataUrl, dataUrlFromBlob } from './coverData';
 
 let DB_NAME = 'ayame';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const EPOCH = new Date(0).toISOString();
 
 let dbPromise = null;
@@ -65,10 +67,10 @@ function upgradeRecords(store, covers) {
     const r = cursor.value;
     let next = r;
     if (!r.changedAt) next = { ...next, changedAt: r.updatedAt || r.createdAt || r.at || EPOCH };
-    if (covers && typeof r.coverUrl === 'string' && r.coverUrl.startsWith('data:')) {
-      const hash = sha256Hex(r.coverUrl);
-      covers.put({ hash, data: r.coverUrl });
-      next = { ...next, coverUrl: '', coverRef: hash };
+    const cover = covers && typeof r.coverUrl === 'string' && r.coverUrl.startsWith('data:') ? coverFromDataUrl(r.coverUrl) : null;
+    if (cover) {
+      covers.put({ hash: cover.hash, blob: cover.blob });
+      next = { ...next, coverUrl: '', coverRef: cover.hash };
     }
     if (next !== r) cursor.update(next);
     cursor.continue();
@@ -110,6 +112,19 @@ function openDb() {
           ensureChangedAtIndex(tx.objectStore('history'));
           upgradeRecords(tx.objectStore('history'), null);
         }
+      }
+
+      // v4: covers stored as text ({ hash, data }) become Blobs.
+      if (event.oldVersion === 3) {
+        tx.objectStore('covers').openCursor().onsuccess = (e) => {
+          const cursor = e.target.result;
+          if (!cursor) return;
+          const { hash, data } = cursor.value;
+          const cover = typeof data === 'string' ? coverFromDataUrl(data) : null;
+          if (cover) cursor.update({ hash, blob: cover.blob });
+          else if (!cursor.value.blob) cursor.delete();
+          cursor.continue();
+        };
       }
     };
     req.onsuccess = () => {
@@ -160,7 +175,7 @@ function notify(scope) {
 
 if (channel) channel.onmessage = (e) => listeners.forEach((fn) => fn(e.data));
 
-/** Subscribe to data changes ('items' | 'history'); returns an unsubscribe fn. */
+/** Subscribe to data changes ('items' | 'history' | 'covers'); returns an unsubscribe fn. */
 export function subscribe(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -179,69 +194,101 @@ const alive = (r) => !r.deletedAt;
 
 // ---- covers ----
 
-// The image last read or written for each cover hash. Re-saving an entry
-// (every progress tap) then neither re-hashes nor re-writes its cover.
-const coverCache = new Map();
+// A 10 MB image file as a data: URL (base64 adds a third), with room to spare.
+const MAX_COVER_LENGTH = 14 * 1024 * 1024;
 
-const MAX_COVER_LENGTH = 2 * 1024 * 1024;
-const isCoverData = (v) => typeof v === 'string' && v.startsWith('data:image/') && v.length <= MAX_COVER_LENGTH;
-
-/** The stored form of an entry: a custom cover becomes a coverRef. */
+/**
+ * The stored form of an entry: a newly chosen custom cover (a data: URL in
+ * coverUrl) is saved to `covers` and replaced by its coverRef. A web cover
+ * (http/https) replaces any custom one. Otherwise coverRef is kept as given.
+ */
 async function dehydrate(item, covers) {
-  const { coverUrl, coverRef } = item;
+  const { coverUrl } = item;
   if (typeof coverUrl === 'string' && coverUrl.startsWith('data:')) {
-    const hash = coverRef && coverCache.get(coverRef) === coverUrl ? coverRef : sha256Hex(coverUrl);
-    if (coverCache.get(hash) !== coverUrl) {
-      await promisify(covers.put({ hash, data: coverUrl }));
-      coverCache.set(hash, coverUrl);
-    }
-    return { ...item, coverUrl: '', coverRef: hash };
-  }
-  if (coverRef) {
-    // A web cover replaced the custom one, or it was removed: drop the ref.
-    // It stays only while the image hasn't arrived from a peer yet.
-    const waiting = !coverUrl && !coverCache.has(coverRef) && !(await promisify(covers.count(coverRef)));
-    if (!waiting) {
+    const cover = coverFromDataUrl(coverUrl);
+    if (!cover) {
       const { coverRef: _ref, ...rest } = item;
-      return rest;
+      return { ...rest, coverUrl: '' };
     }
+    if (!(await promisify(covers.count(cover.hash)))) await promisify(covers.put({ hash: cover.hash, blob: cover.blob }));
+    return { ...item, coverUrl: '', coverRef: cover.hash };
+  }
+  if (coverUrl && item.coverRef !== undefined) {
+    const { coverRef: _ref, ...rest } = item;
+    return rest;
+  }
+  if (item.coverRef !== undefined && !isCoverHash(item.coverRef)) {
+    const { coverRef: _ref, ...rest } = item;
+    return rest;
   }
   return item;
 }
 
-/** Entries as the app uses them: coverUrl holds the image again. */
-function hydrate(items, coverRecords) {
-  coverCache.clear();
-  for (const c of coverRecords) coverCache.set(c.hash, c.data);
-  return items.map((i) => (i.coverRef ? { ...i, coverUrl: coverCache.get(i.coverRef) || '' } : i));
+/** One cover's image, or null if this device doesn't have it (yet). */
+export async function getCoverBlob(hash) {
+  if (!isCoverHash(hash)) return null;
+  const record = await transact(['covers'], 'readonly', ({ covers }) => promisify(covers.get(hash)));
+  return record?.blob || null;
 }
 
-/** Cover records for these hashes (the ones this device has). */
-export async function getCovers(hashes) {
+/**
+ * Covers for these hashes (the ones this device has) as { hash, data } with
+ * data: URLs, for syncing and backups. With `maxBytes`, stops once about that
+ * much is collected (always at least one cover), so large covers go in batches.
+ */
+export async function getCovers(hashes, { maxBytes = Infinity } = {}) {
   const wanted = [...new Set((Array.isArray(hashes) ? hashes : []).filter(isCoverHash))];
   if (!wanted.length) return [];
+  // Blobs are collected in the transaction and read after it: it can't wait
+  // on anything but its own requests.
+  const records = await transact(['covers'], 'readonly', async ({ covers }) => {
+    const out = [];
+    let bytes = 0;
+    for (const hash of wanted) {
+      const record = await promisify(covers.get(hash));
+      if (!record?.blob) continue;
+      const size = Math.ceil(record.blob.size / 3) * 4; // as base64
+      if (out.length && bytes + size > maxBytes) break;
+      out.push(record);
+      bytes += size;
+    }
+    return out;
+  });
+  return Promise.all(records.map(async ({ hash, blob }) => ({ hash, data: await dataUrlFromBlob(blob) })));
+}
+
+/** Which of these cover hashes this device has. */
+export async function hasCovers(hashes) {
+  const list = (Array.isArray(hashes) ? hashes : []).filter(isCoverHash);
+  if (!list.length) return new Set();
   return transact(['covers'], 'readonly', async ({ covers }) => {
-    const found = await Promise.all(wanted.map((h) => promisify(covers.get(h))));
-    return found.filter(Boolean);
+    const counts = await Promise.all(list.map((h) => promisify(covers.count(h))));
+    return new Set(list.filter((_, i) => counts[i] > 0));
   });
 }
 
-/** Store covers from a peer; each must match its hash. Returns how many were new. */
+/**
+ * Store covers from a peer or a backup ({ hash, data }); each must be an image
+ * whose canonical text matches its hash. Returns how many were new.
+ */
 export async function putCovers(list) {
-  const valid = (Array.isArray(list) ? list : []).filter(
-    (c) => c && isCoverHash(c.hash) && isCoverData(c.data) && sha256Hex(c.data) === c.hash
-  );
+  const valid = [];
+  for (const c of Array.isArray(list) ? list : []) {
+    if (!c || !isCoverHash(c.hash) || typeof c.data !== 'string' || c.data.length > MAX_COVER_LENGTH) continue;
+    const cover = coverFromDataUrl(c.data);
+    if (cover && cover.text === c.data && cover.hash === c.hash) valid.push(cover);
+  }
   if (!valid.length) return 0;
   const added = await transact(['covers'], 'readwrite', async ({ covers }) => {
     let n = 0;
-    for (const { hash, data } of valid) {
-      if (!(await promisify(covers.count(hash)))) n += 1;
-      await promisify(covers.put({ hash, data }));
+    for (const { hash, blob } of valid) {
+      if (await promisify(covers.count(hash))) continue;
+      await promisify(covers.put({ hash, blob }));
+      n += 1;
     }
     return n;
   });
-  for (const { hash, data } of valid) coverCache.set(hash, data);
-  if (added) notify('items');
+  if (added) notify('covers');
   return added;
 }
 
@@ -259,25 +306,49 @@ export async function missingCoverRefs() {
   });
 }
 
-/** Delete covers no entry uses any more (replaced or deleted). */
+/** Custom covers that entries use, as { hash, data }, for a backup file. */
+export async function getCoversInUse() {
+  const refs = await transact(['items', 'covers'], 'readonly', async (stores) => {
+    const { refs, keys } = await coverRefsAndKeys(stores);
+    return [...refs].filter((h) => keys.has(h));
+  });
+  return getCovers(refs);
+}
+
+/** Delete covers no entry uses any more (replaced or deleted). Returns { count, bytes }. */
 export async function pruneCovers() {
   const removed = await transact(['items', 'covers'], 'readwrite', async (stores) => {
     const { refs, keys } = await coverRefsAndKeys(stores);
     const unused = [...keys].filter((h) => !refs.has(h));
+    const records = await Promise.all(unused.map((h) => promisify(stores.covers.get(h))));
     await Promise.all(unused.map((h) => promisify(stores.covers.delete(h))));
-    return unused;
+    return records.filter(Boolean);
   });
-  removed.forEach((h) => coverCache.delete(h));
-  return removed.length;
+  if (removed.length) notify('covers');
+  return { count: removed.length, bytes: removed.reduce((n, c) => n + (c.blob?.size || 0), 0) };
+}
+
+/** Roughly how much space each kind of data takes, with how many there are. */
+export async function getStorageBreakdown() {
+  // Covers are counted from their Blob sizes; the images themselves aren't read.
+  const [items, history, covers] = await transact(['items', 'history', 'covers'], 'readonly', (s) =>
+    Promise.all([promisify(s.items.getAll()), promisify(s.history.getAll()), promisify(s.covers.getAll())])
+  );
+  const size = (list, of) => list.reduce((n, r) => n + of(r), 0);
+  const json = (r) => JSON.stringify(r).length;
+  return {
+    covers: { count: covers.length, bytes: size(covers, (c) => c.blob?.size || 0) },
+    items: { count: items.filter(alive).length, bytes: size(items, json) },
+    history: { count: history.filter(alive).length, bytes: size(history, json) },
+  };
 }
 
 // ---- items ----
 
+/** Live entries. Custom covers are only referenced (coverRef), never loaded here. */
 export async function getAllItems() {
-  const [items, covers] = await transact(['items', 'covers'], 'readonly', (s) =>
-    Promise.all([promisify(s.items.getAll()), promisify(s.covers.getAll())])
-  );
-  return hydrate(items.filter(alive), covers);
+  const items = await transact(['items'], 'readonly', ({ items }) => promisify(items.getAll()));
+  return items.filter(alive);
 }
 
 const writeItem = async (stores, item) => promisify(stores.items.put(stamp(await dehydrate(item, stores.covers))));

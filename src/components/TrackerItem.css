@@ -29,6 +29,9 @@
   display: flex;
   gap: 14px;
   height: 156px;
+  /* Cards far off screen skip rendering; their size stays reserved. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 156px;
   padding: 12px 14px 12px 12px;
   box-sizing: border-box;
   overflow: hidden;
@@ -1152,6 +1155,7 @@
   .lib-card {
     gap: 12px;
     height: 146px;
+    contain-intrinsic-size: auto 146px;
     padding: 10px 12px 10px 10px;
   }
 

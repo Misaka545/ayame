@@ -3,8 +3,8 @@ import { version } from '../../package.json';
 import ImportDialog from '../components/ImportDialog';
 import SyncPanel from '../components/SyncPanel';
 import { DownloadIcon, MoonIcon, SunIcon, UploadIcon } from '../components/icons';
-import { buildBackup, parseBackup } from '../lib/backup';
-import { getStorageInfo, requestPersistentStorage } from '../lib/db';
+import { backupBlob, buildBackup, parseBackup } from '../lib/backup';
+import { getCoversInUse, getStorageBreakdown, getStorageInfo, pruneCovers, requestPersistentStorage } from '../lib/db';
 import { isDesktopApp, isNativeApp, openExternal } from '../lib/platform';
 import { getLenis } from '../lib/smoothScroll';
 import './SettingsView.css';
@@ -18,8 +18,7 @@ const SECTIONS = [
   { id: 'about', label: 'About' },
 ];
 
-function downloadJson(data, filename) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -28,6 +27,33 @@ function downloadJson(data, filename) {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+const plural = (n, one, many) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
+
+// What takes up the space, biggest first.
+function StorageBreakdown({ breakdown }) {
+  const rows = [
+    { key: 'covers', label: 'Custom covers', count: plural(breakdown.covers.count, 'cover', 'covers'), bytes: breakdown.covers.bytes },
+    { key: 'items', label: 'Entries', count: plural(breakdown.items.count, 'entry', 'entries'), bytes: breakdown.items.bytes },
+    { key: 'history', label: 'Progress history', count: plural(breakdown.history.count, 'record', 'records'), bytes: breakdown.history.bytes },
+  ].sort((a, b) => b.bytes - a.bytes);
+  return (
+    <div className="setting-item setting-item-stack">
+      <span className="setting-title">What uses it</span>
+      <ul className="storage-breakdown">
+        {rows.map((r) => (
+          <li key={r.key}>
+            <span className="storage-kind">
+              {r.label}
+              <span className="storage-count">{r.count}</span>
+            </span>
+            <span className="storage-size">{formatBytes(r.bytes)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 function formatBytes(bytes) {
@@ -151,16 +177,20 @@ function ThemePicker({ theme, onChange }) {
 export default function SettingsView({ items, history, theme, onSetTheme, importItems, confirm, alert, syncState, onSyncNow }) {
   const fileInputRef = useRef(null);
   const [storage, setStorage] = useState(null);
+  const [breakdown, setBreakdown] = useState(null);
+  const [cleaning, setCleaning] = useState(false);
   const [importSource, setImportSource] = useState(null); // 'mal' | 'anilist' | null
   const desktop = isDesktopApp();
   const android = isNativeApp();
   const [activeSection, pinSection] = useActiveSection();
 
+  // Refreshed whenever the library changes (sync, edits, imports, clean-up).
   useEffect(() => {
     let alive = true;
     getStorageInfo().then((info) => alive && setStorage(info));
+    getStorageBreakdown().then((b) => alive && setBreakdown(b), (err) => console.error('Storage breakdown failed:', err));
     return () => { alive = false; };
-  }, [items.length, history.length]);
+  }, [items, history]);
 
   const jumpTo = (id) => (e) => {
     e.preventDefault();
@@ -173,8 +203,14 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
   };
 
   const handleExport = () => {
-    confirm('Export your entries and progress history to a backup file?', () => {
-      downloadJson(buildBackup(items, history), `ayame-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`);
+    confirm('Export your entries, progress history and custom covers to a backup file?', async () => {
+      try {
+        const covers = await getCoversInUse();
+        downloadBlob(backupBlob(buildBackup(items, history, covers)), `ayame-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`);
+      } catch (err) {
+        console.error('Export failed:', err);
+        alert('Could not create the backup file.', 'Export Backup');
+      }
     }, 'Export Backup');
   };
 
@@ -183,6 +219,27 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
     setStorage(await getStorageInfo());
     if (!granted) {
       alert('Your browser declined persistent storage. Installing Ayame as an app (browser menu → Install) usually allows it. Keep exporting backups regularly.', 'Storage');
+    }
+  };
+
+  // Only removes covers no entry uses any more; covers in use are never touched.
+  const handleFreeUp = async () => {
+    setCleaning(true);
+    try {
+      const { count, bytes } = await pruneCovers();
+      setStorage(await getStorageInfo());
+      setBreakdown(await getStorageBreakdown());
+      alert(
+        count
+          ? `Freed ${formatBytes(bytes)} by removing ${plural(count, 'cover', 'covers')} no entry uses any more.`
+          : 'Nothing to clean up. Every stored cover belongs to an entry.',
+        'Free Up Space'
+      );
+    } catch (err) {
+      console.error('Clean-up failed:', err);
+      alert('Could not free up space. Nothing was changed.', 'Free Up Space');
+    } finally {
+      setCleaning(false);
     }
   };
 
@@ -207,19 +264,18 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
         alert(err.message, 'Import Error');
         return;
       }
-      const { items: validItems, history: validHistory, skipped } = backup;
+      const { items: validItems, history: validHistory, covers: validCovers, skipped } = backup;
       if (validItems.length === 0) {
         alert('No valid entries found in this file (each entry needs a title).', 'Import Error');
         return;
       }
-      const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
       const what = validHistory.length
         ? `${plural(validItems.length, 'entry', 'entries')} and ${plural(validHistory.length, 'progress record', 'progress records')}`
         : plural(validItems.length, 'entry', 'entries');
       const skippedNote = skipped > 0 ? ` ${plural(skipped, 'invalid record', 'invalid records')} will be skipped.` : '';
       confirm(`Import ${what} into this device's library? Entries and records with the same ID will be replaced.${skippedNote}`, async () => {
         try {
-          await importItems(validItems, validHistory);
+          await importItems(validItems, validHistory, validCovers);
           alert(`Imported ${what}.`, 'Success');
         } catch (err) {
           console.error('Import failed:', err);
@@ -275,8 +331,10 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
               <div className="setting-info">
                 <span className="setting-title">Space used</span>
                 <span className="setting-desc">
-                  {formatBytes(storage?.usage)}
-                  {storage?.quota ? ` of ${formatBytes(storage.quota)} available` : ''}
+                  {formatBytes(storage?.usage)} used
+                  {/* The quota is the browser engine's ceiling for this app, worked out
+                      from the device's disk size; Ayame can't set it. */}
+                  {storage?.quota ? ` · this device allows up to ${formatBytes(storage.quota)}` : ''}
                 </span>
               </div>
               {usagePct != null && (
@@ -292,13 +350,14 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
                 </div>
               )}
             </div>
-            {desktop || android ? (
-              // App storage isn't evicted like a browser's
-              <Row
-                title="Kept with the app"
-                desc="Only removed if you uninstall Ayame or clear its data"
-              />
-            ) : (
+            {breakdown && <StorageBreakdown breakdown={breakdown} />}
+            <Row title="Free up space" desc="Removes covers left over from replaced or deleted entries. Covers in use stay full size.">
+              <button className="settings-btn" onClick={handleFreeUp} disabled={cleaning}>
+                {cleaning ? 'Cleaning up…' : 'Clean up'}
+              </button>
+            </Row>
+            {/* Apps keep their data until uninstalled; only a browser may evict it. */}
+            {!(desktop || android) && (
               <Row
                 title="Protected from cleanup"
                 desc={storage?.persisted
@@ -325,7 +384,7 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
               onChange={handleImport}
               hidden
             />
-            <Row title="Export backup" desc="Save every entry and your progress history to a .json file">
+            <Row title="Export backup" desc="Save every entry, your progress history and custom covers to a .json file">
               <button className="settings-btn" onClick={handleExport}>
                 <UploadIcon size={16} />
                 Export

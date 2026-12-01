@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { compressAndEncodeImage } from '../utils/imageCompressor';
+import { readCoverImage } from '../utils/coverImage';
 import { lockScroll } from '../lib/smoothScroll';
 import { useItemHistory } from '../hooks/useHistory';
 import { formatRelativeTime } from '../lib/history';
@@ -9,6 +9,7 @@ import { parseLength, progressInfo } from '../lib/items';
 import TotalField from './TotalField';
 import { openExternal } from '../lib/platform';
 import { useCoverColor } from '../lib/coverColor';
+import { hasCover, useCoverSrc, useNearViewport } from '../hooks/useCoverSrc';
 import { ExternalLink, Pencil, Trash2 } from 'lucide-react';
 import { CloseIcon } from './icons';
 import TagInput from './TagInput';
@@ -55,12 +56,18 @@ const Star = ({ size = 12, filled = true }) => (
   </svg>
 );
 
-function Cover({ item, className }) {
+// `lazy` (library cards): the image is loaded only while the card is near the
+// screen and dropped again once it's far away, so a long library holds just
+// the covers around the visible part in memory.
+function Cover({ item, className, lazy = false }) {
+  const ref = useRef(null);
+  const near = useNearViewport(ref, lazy);
+  const src = useCoverSrc(item, near);
   return (
-    <div className={className}>
-      {item.coverUrl ? (
-        <img src={item.coverUrl} alt="" loading="lazy" decoding="async" />
-      ) : (
+    <div ref={ref} className={className}>
+      {src ? (
+        <img src={src} alt="" decoding="async" />
+      ) : hasCover(item) ? null : (
         <span className="cover-fallback heading-serif" aria-hidden="true">{item.title.charAt(0).toUpperCase()}</span>
       )}
     </div>
@@ -185,7 +192,7 @@ function TrackerItem({ item, onUpdate, onDelete, tagSuggestions = [] }) {
         tabIndex={0}
         aria-label={`${item.title}, ${statusLabel(status, isRead)}, ${item.current}${info.denom ? ` of ${info.denom}${info.released ? ' so far' : ''}` : ''} ${unitLong}`}
       >
-        <Cover item={item} className="lib-card-cover" />
+        <Cover item={item} className="lib-card-cover" lazy />
 
         <div className="lib-card-body">
           <div className="lib-card-meta">
@@ -289,7 +296,7 @@ function DetailPanel({ item, status, isRead, typeLabel, unitLong, progress, info
   const [editingCount, setEditingCount] = useState(false);
   const [countDraft, setCountDraft] = useState(String(item.current));
   const activity = useItemHistory(item.id, true);
-  const coverRgb = useCoverColor(item.coverUrl);
+  const coverRgb = useCoverColor(useCoverSrc(item), item.coverRef || item.coverUrl);
 
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && !e.defaultPrevented && onClose();
@@ -563,7 +570,9 @@ function EditPanel({ item, tagSuggestions, onCancel, onSave }) {
   const [total, setTotal] = useState(item.total ? String(item.total) : '');
   const [ongoing, setOngoing] = useState(!item.total && !!item.ongoing);
   const [released, setReleased] = useState(item.released ? String(item.released) : '');
-  const [coverUrl, setCoverUrl] = useState(item.coverUrl || '');
+  // A web or newly chosen cover (coverUrl) or the stored custom one (coverRef)
+  const [cover, setCover] = useState({ coverUrl: item.coverUrl || '', coverRef: item.coverRef || null });
+  const coverSrc = useCoverSrc(cover);
   const [tags, setTags] = useState(item.tags || []);
   const [coverError, setCoverError] = useState(null);
 
@@ -582,7 +591,8 @@ function EditPanel({ item, tagSuggestions, onCancel, onSave }) {
       type,
       ...length,
       current: length.total ? Math.min(item.current || 0, length.total) : item.current,
-      coverUrl: coverUrl.trim(),
+      coverUrl: cover.coverUrl.trim(),
+      coverRef: cover.coverRef || undefined,
       tags: normalizeTags(tags),
     });
   };
@@ -591,13 +601,11 @@ function EditPanel({ item, tagSuggestions, onCancel, onSave }) {
     const file = e.target.files[0];
     if (!file) return;
     try {
-      setCoverUrl(await compressAndEncodeImage(file));
+      setCover({ coverUrl: await readCoverImage(file), coverRef: null });
       setCoverError(null);
     } catch (err) {
       console.error(err);
-      setCoverError(err?.message === 'Image is too large even after compression'
-        ? 'This image is too large. Please choose a smaller one.'
-        : 'That image could not be used.');
+      setCoverError(err?.message || 'That image could not be used.');
     }
   };
 
@@ -613,7 +621,7 @@ function EditPanel({ item, tagSuggestions, onCancel, onSave }) {
       <form className="detail-body edit-body" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <div className="edit-cover-row">
           <label htmlFor={`edit-cover-${item.id}`} className="edit-cover" title="Change cover">
-            {coverUrl ? <img src={coverUrl} alt="" /> : <span className="cover-fallback heading-serif">{(title || '?').charAt(0).toUpperCase()}</span>}
+            {coverSrc ? <img src={coverSrc} alt="" /> : hasCover(cover) ? null : <span className="cover-fallback heading-serif">{(title || '?').charAt(0).toUpperCase()}</span>}
             <span className="edit-cover-hint">Change</span>
           </label>
           <input id={`edit-cover-${item.id}`} type="file" accept="image/*" onChange={upload} className="hidden-file-input" />
@@ -629,8 +637,8 @@ function EditPanel({ item, tagSuggestions, onCancel, onSave }) {
           </div>
         </div>
         {coverError && <p className="edit-error">{coverError}</p>}
-        {coverUrl && (
-          <button type="button" className="edit-link" onClick={() => setCoverUrl('')}>Remove cover</button>
+        {hasCover(cover) && (
+          <button type="button" className="edit-link" onClick={() => setCover({ coverUrl: '', coverRef: null })}>Remove cover</button>
         )}
 
         <div className="form-group">

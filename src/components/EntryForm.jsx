@@ -7,7 +7,7 @@ import { parseLength } from '../lib/items';
 import { ImagePlus } from 'lucide-react';
 import { CloseIcon } from './icons';
 import TotalField from './TotalField';
-import { compressAndEncodeImage } from '../utils/imageCompressor';
+import { readCoverImage } from '../utils/coverImage';
 import { lockScroll } from '../lib/smoothScroll';
 import './EntryForm.css';
 import './TrackerItem.css'; // shares the media view's dialog styles
@@ -92,12 +92,12 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
     const file = e.target.files[0];
     if (!file) return;
     try {
-      const base64Url = await compressAndEncodeImage(file);
+      const base64Url = await readCoverImage(file);
       setCoverUrl(base64Url);
       e.target.value = '';
     } catch (err) {
       console.error(err);
-      alert(err?.message === 'Image is too large even after compression' ? 'This image is too large. Please choose a smaller one.' : 'Failed to process image');
+      alert(err?.message || 'That image could not be used.');
     }
   };
 

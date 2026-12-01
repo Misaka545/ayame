@@ -1,7 +1,9 @@
 // Backup files: a snapshot of the library and its progress history.
 //
-// v2 (current): { app: 'ayame', version: 2, exportedAt, items: [...], history: [...] }
+// v2 (current): { app: 'ayame', version: 2, exportedAt, items: [...], history: [...],
+//                 covers: [{ hash, data }] }   custom covers, full size, as data: URLs
 // v1 (older):   a bare array of entries, with no history. Still accepted.
+// (Early v2 files have no `covers` and keep custom covers inline in coverUrl.)
 import { sanitizeImportedItem } from './items';
 
 export const BACKUP_VERSION = 2;
@@ -9,14 +11,27 @@ export const BACKUP_VERSION = 2;
 // Device-local sync bookkeeping never goes into a backup.
 const snapshot = ({ changedAt: _c, receivedFrom: _f, deletedAt: _d, ...rest }) => rest;
 
-export function buildBackup(items, history, now = new Date()) {
+export function buildBackup(items, history, covers = [], now = new Date()) {
   return {
     app: 'ayame',
     version: BACKUP_VERSION,
     exportedAt: now.toISOString(),
     items: items.filter((i) => !i.deletedAt).map(snapshot),
     history: history.filter((h) => !h.deletedAt).map(snapshot),
+    covers,
   };
+}
+
+/**
+ * The backup as a JSON file. Covers are written piece by piece: one string
+ * holding every full-size cover could pass the browser's string size limit.
+ */
+export function backupBlob({ covers = [], ...rest }) {
+  const head = JSON.stringify(rest);
+  const parts = [head.slice(0, -1), ',"covers":['];
+  covers.forEach((c, i) => parts.push(i ? ',' : '', JSON.stringify({ hash: c.hash, data: c.data })));
+  parts.push(']}');
+  return new Blob(parts, { type: 'application/json' });
 }
 
 const isIso = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
@@ -45,11 +60,13 @@ export function sanitizeHistoryRecord(raw) {
 
 /**
  * Read a parsed backup file (v1 or v2).
- * Returns { items, history, skipped } or throws with a message for the user.
+ * Returns { items, history, covers, skipped } or throws with a message for the
+ * user. Covers are checked against their hashes when they are stored.
  */
 export function parseBackup(data) {
   let rawItems;
   let rawHistory = [];
+  let covers = [];
   if (Array.isArray(data)) {
     rawItems = data; // v1
   } else if (data && typeof data === 'object' && data.app === 'ayame' && Array.isArray(data.items)) {
@@ -58,6 +75,9 @@ export function parseBackup(data) {
     }
     rawItems = data.items;
     rawHistory = Array.isArray(data.history) ? data.history : [];
+    covers = (Array.isArray(data.covers) ? data.covers : []).filter(
+      (c) => c && typeof c.hash === 'string' && typeof c.data === 'string'
+    );
   } else {
     throw new Error('This file is not an Ayame backup.');
   }
@@ -67,5 +87,5 @@ export function parseBackup(data) {
   const ids = new Set(items.map((i) => i.id));
   const history = rawHistory.map(sanitizeHistoryRecord).filter((h) => h && ids.has(h.itemId));
   const skipped = rawItems.length - items.length + (rawHistory.length - history.length);
-  return { items, history, skipped };
+  return { items, history, covers, skipped };
 }

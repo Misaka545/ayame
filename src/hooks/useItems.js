@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  getAllItems, putItem, putItemsAndHistory, deleteItem as dbDeleteItem,
+  getAllItems, putCovers, putItem, putItemsAndHistory, deleteItem as dbDeleteItem,
   getHistoryForItem, putHistory, deleteHistory, subscribe,
 } from '../lib/db';
 import { prepareItemForSave } from '../lib/items';
@@ -116,7 +116,12 @@ export function useItems({ alert, showToast }) {
   // Writes already-sanitized entries (and, from a backup, their history) in
   // one go; rejects so the caller can report failure.
   const importItems = useCallback(
-    (validItems, historyRecords = []) => enqueue(() => putItemsAndHistory(validItems, historyRecords)),
+    (validItems, historyRecords = [], covers = []) =>
+      enqueue(async () => {
+        // Covers first, so entries never point at one that failed to save.
+        if (covers.length) await putCovers(covers);
+        await putItemsAndHistory(validItems, historyRecords);
+      }),
     [enqueue]
   );
 
