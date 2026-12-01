@@ -1,5 +1,5 @@
-// Covers are stored inline in Firestore documents, which are capped at 1 MiB.
-// Keep the encoded image well under that so the rest of the entry still fits.
+// Covers are stored inline with the entry (in IndexedDB, and sent whole on every
+// sync), so keep the encoded image small.
 const MAX_DATA_URL_LENGTH = 600 * 1024;
 
 export const compressAndEncodeImage = (file, maxWidth = 600, maxHeight = 900) => {

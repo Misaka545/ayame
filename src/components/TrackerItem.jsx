@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { compressAndEncodeImage } from '../utils/imageCompressor';
 import { lockScroll } from '../lib/smoothScroll';
@@ -101,7 +101,7 @@ function Stepper({ item, onStep, large = false }) {
   );
 }
 
-export default function TrackerItem({ item, onUpdate, onDelete, tagSuggestions = [] }) {
+function TrackerItem({ item, onUpdate, onDelete, tagSuggestions = [] }) {
   const [mode, setMode] = useState(null); // null | 'view' | 'edit'
   const isOpen = mode !== null;
 
@@ -678,3 +678,6 @@ function EditPanel({ item, tagSuggestions, onCancel, onSave }) {
     </>
   );
 }
+
+// Cards only re-render when their own entry (or a handler) changes.
+export default memo(TrackerItem);

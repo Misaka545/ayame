@@ -53,10 +53,11 @@ type SyncHost struct {
 	emit     func(id, body string)
 	pending  sync.Map   // request id -> chan string
 	syncLock sync.Mutex // one sync at a time keeps merges simple
+	maxBody  int64      // request size limit (maxSyncBody; smaller in tests)
 }
 
 func NewSyncHost(cfgPath string, emit func(id, body string)) *SyncHost {
-	h := &SyncHost{cfgPath: cfgPath, emit: emit}
+	h := &SyncHost{cfgPath: cfgPath, emit: emit, maxBody: maxSyncBody}
 	h.loadConfig()
 	return h
 }
@@ -130,7 +131,9 @@ func (h *SyncHost) Start() (HostStatus, error) {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			h.mu.Lock()
 			h.lastErr = err.Error()
-			h.server = nil
+			if h.server == srv { // a Stop/Start may already have replaced it
+				h.server = nil
+			}
 			h.mu.Unlock()
 		}
 	}()
@@ -201,8 +204,13 @@ func (h *SyncHost) handleSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, err := io.ReadAll(io.LimitReader(r.Body, maxSyncBody))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, h.maxBody))
 	if err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeJSON(w, http.StatusRequestEntityTooLarge, `{"error":"Too much to sync at once. Try removing some large custom covers."}`)
+			return
+		}
 		writeJSON(w, http.StatusBadRequest, `{"error":"Could not read the request."}`)
 		return
 	}
@@ -216,10 +224,12 @@ func (h *SyncHost) handleSync(w http.ResponseWriter, r *http.Request) {
 	defer h.pending.Delete(id)
 	h.emit(id, string(body))
 
+	timer := time.NewTimer(syncTimeout)
+	defer timer.Stop()
 	select {
 	case resp := <-ch:
 		writeJSON(w, http.StatusOK, resp)
-	case <-time.After(syncTimeout):
+	case <-timer.C:
 		writeJSON(w, http.StatusGatewayTimeout, `{"error":"Ayame on the computer did not answer in time. Make sure it is open."}`)
 	case <-r.Context().Done():
 	}

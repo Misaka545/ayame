@@ -63,8 +63,20 @@ export const desktopWindow = {
   close: () => wailsRuntime()?.Quit(),
 };
 
-/** Open a link in the user's browser (the desktop app has no tabs of its own). */
+/**
+ * Open a link in the user's browser (the desktop app has no tabs of its own).
+ * Links can come from imported files or other devices, so only web links are
+ * opened: a file: or custom-scheme URL could launch programs on the desktop.
+ */
 export function openExternal(url) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return;
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return;
+  url = parsed.href;
   const runtime = wailsRuntime();
   if (isDesktopApp() && runtime?.BrowserOpenURL) runtime.BrowserOpenURL(url);
   else window.open(url, '_blank', 'noopener,noreferrer');

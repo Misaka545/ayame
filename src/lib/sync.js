@@ -65,6 +65,15 @@ export async function forgetPeer(id) {
 
 const countChanges = (c) => (c?.items?.length || 0) + (c?.history?.length || 0);
 
+// Watermarks are stored a little in the past. A write is timestamped just
+// before it commits, so one stamped right before a sync but committed after
+// its read would otherwise be skipped for good. Re-sending the few records
+// changed in this window is harmless: applying them again is a no-op.
+const WATERMARK_OVERLAP_MS = 10_000;
+const rewind = (iso) => (iso ? new Date(new Date(iso).getTime() - WATERMARK_OVERLAP_MS).toISOString() : iso);
+
+const isIso = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
+
 // ---- host side ----
 
 /**
@@ -76,14 +85,18 @@ export async function handleSyncRequest(request) {
   if (request?.protocol !== SYNC_PROTOCOL) {
     return { error: 'Incompatible app versions. Update Ayame on both devices.' };
   }
+  const { deviceId } = request;
+  if (typeof deviceId !== 'string' || !deviceId || deviceId.length > 100) {
+    return { error: 'The other device sent an invalid request.' };
+  }
   const startedAt = new Date().toISOString();
   const me = await getDeviceInfo();
-  const received = await applyRemoteChanges(request.changes);
-  // Everything that changed here since the client's last pull. Records we
-  // just took from the client come back too; the client ignores them (same updatedAt).
-  const changes = await getChangesSince(request.since || null);
-  await updatePeer(request.deviceId, {
-    name: request.deviceName,
+  const received = await applyRemoteChanges(request.changes, { from: deviceId });
+  // Everything that changed here since the client's last pull, except the
+  // versions the client itself sent us.
+  const changes = await getChangesSince(isIso(request.since) ? request.since : null, { excludeFrom: deviceId });
+  await updatePeer(deviceId, {
+    name: typeof request.deviceName === 'string' ? request.deviceName.slice(0, 40) : 'Device',
     lastSyncAt: startedAt,
     role: 'client',
   });
@@ -112,7 +125,7 @@ export async function syncWithHost(send, { hostId } = {}) {
   // Take the "push" watermark before reading so edits made during the sync
   // are picked up next time rather than skipped.
   const pushStartedAt = new Date().toISOString();
-  const outgoing = await getChangesSince(known?.pushedUpTo || null);
+  const outgoing = await getChangesSince(known?.pushedUpTo || null, { excludeFrom: known?.id });
 
   const response = await send({
     protocol: SYNC_PROTOCOL,
@@ -128,14 +141,17 @@ export async function syncWithHost(send, { hostId } = {}) {
   if (response.protocol !== SYNC_PROTOCOL) {
     throw new Error('Incompatible app versions. Update Ayame on both devices.');
   }
+  if (typeof response.deviceId !== 'string' || !response.deviceId || !isIso(response.now)) {
+    throw new Error('The other device sent an invalid answer.');
+  }
 
-  const received = await applyRemoteChanges(response.changes);
+  const received = await applyRemoteChanges(response.changes, { from: response.deviceId });
   const peer = await updatePeer(response.deviceId, {
-    name: response.deviceName,
+    name: typeof response.deviceName === 'string' ? response.deviceName.slice(0, 40) : 'Computer',
     role: 'host',
     lastSyncAt: new Date().toISOString(),
-    pushedUpTo: pushStartedAt, // our clock
-    pulledUpTo: response.now, // host's clock
+    pushedUpTo: rewind(pushStartedAt), // our clock
+    pulledUpTo: rewind(response.now), // host's clock
   });
 
   return { sent: countChanges(outgoing), received: (received.items || 0) + (received.history || 0), peer };

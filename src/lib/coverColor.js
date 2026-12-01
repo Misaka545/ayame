@@ -4,6 +4,13 @@
 import { useEffect, useState } from 'react';
 
 const cache = new Map(); // url -> [r, g, b] | null
+// Keys can be whole data: URLs (custom covers), so keep only recent ones.
+const MAX_CACHED = 100;
+
+function remember(url, rgb) {
+  cache.set(url, rgb);
+  if (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value);
+}
 
 function extract(img) {
   const size = 32;
@@ -60,7 +67,7 @@ export function useCoverColor(url) {
     if (!url || cache.has(url)) return;
     let alive = true;
     load(url).then((rgb) => {
-      cache.set(url, rgb);
+      remember(url, rgb);
       if (alive) setResult({ url, rgb });
     });
     return () => {

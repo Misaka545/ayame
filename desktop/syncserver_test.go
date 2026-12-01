@@ -55,3 +55,23 @@ func TestSyncRequiresTokenAndRelaysBody(t *testing.T) {
 		t.Fatal("missing CORS header")
 	}
 }
+
+func TestSyncRejectsOversizedBody(t *testing.T) {
+	host := NewSyncHost(filepath.Join(t.TempDir(), "sync.json"), func(id, body string) {
+		t.Error("an oversized request must not reach the web app")
+	})
+	host.maxBody = 16
+	srv := httptest.NewServer(http.HandlerFunc(host.handleSync))
+	defer srv.Close()
+
+	req, _ := http.NewRequest(http.MethodPost, srv.URL, strings.NewReader(`{"protocol":1,"changes":{"items":[]}}`))
+	req.Header.Set("Authorization", "Bearer "+host.Status().Token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Fatalf("want 413, got %d", res.StatusCode)
+	}
+}

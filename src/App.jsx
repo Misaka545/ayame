@@ -48,7 +48,7 @@ function loadLibraryView() {
 export default function App() {
   const { config: confirmConfig, confirm, alert } = useConfirm();
   const toast = useToasts();
-  const { items, loading, addItem, updateItem, deleteItem, importItems } = useItems({ alert, toast });
+  const { items, loading, addItem, updateItem, deleteItem, importItems } = useItems({ alert, showToast: toast.show });
   const history = useHistory();
   const { syncState, syncNow } = useSync({ showToast: toast.show });
   const { theme, setTheme } = useTheme();

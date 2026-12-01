@@ -617,3 +617,8 @@
     margin-right: -0.75rem;
   }
 }
+
+/* Scroll marker that loads the next page of cards */
+.items-list-sentinel {
+  height: 1px;
+}

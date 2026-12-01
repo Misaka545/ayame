@@ -7,6 +7,9 @@
 // - changedAt: when the record last changed *on this device* (a local edit or
 //   receiving it from a peer). Used to find "what's new since we last synced".
 // - deletedAt: deletes leave a small tombstone so peers learn about them.
+// - receivedFrom: id of the peer this exact version came from (cleared by any
+//   local write). Lets a sync skip sending a record back to the device that
+//   just sent it, which matters because covers are stored inline.
 
 let DB_NAME = 'ayame';
 const DB_VERSION = 2;
@@ -121,7 +124,7 @@ export function subscribe(fn) {
 }
 
 // A local write: new content, so both timestamps move.
-const stamp = (record) => {
+const stamp = ({ receivedFrom: _from, ...record }) => {
   const now = new Date().toISOString();
   return { ...record, updatedAt: now, changedAt: now };
 };
@@ -188,13 +191,21 @@ export async function deleteHistory(id) {
 const SYNC_STORES = ['items', 'history'];
 const changedTime = (r) => r.changedAt || r.updatedAt || r.createdAt || '';
 
-/** Every record (including tombstones) that changed on this device after `since`. */
-export async function getChangesSince(since) {
+// The device-local bookkeeping fields never travel to a peer.
+const forPeer = ({ changedAt: _c, receivedFrom: _f, ...rest }) => rest;
+
+/**
+ * Every record (including tombstones) that changed on this device after
+ * `since`, minus versions that came from `excludeFrom` (it already has them).
+ */
+export async function getChangesSince(since, { excludeFrom } = {}) {
   return transact(SYNC_STORES, 'readonly', async (stores) => {
     const out = {};
     for (const name of SYNC_STORES) {
       const all = await promisify(stores[name].getAll());
-      out[name] = since ? all.filter((r) => changedTime(r) > since) : all;
+      out[name] = all
+        .filter((r) => (!since || changedTime(r) > since) && (excludeFrom == null || r.receivedFrom !== excludeFrom))
+        .map(forPeer);
     }
     return out;
   });
@@ -208,22 +219,30 @@ function incomingWins(local, incoming) {
   const b = incoming.updatedAt || '';
   if (b !== a) return b > a;
   if (!!incoming.deletedAt !== !!local.deletedAt) return !!incoming.deletedAt;
-  const strip = ({ changedAt: _c, ...rest }) => JSON.stringify(rest);
-  return strip(incoming) > strip(local);
+  return JSON.stringify(forPeer(incoming)) > JSON.stringify(forPeer(local));
 }
 
-/** Merge a peer's changes; returns how many records were taken. */
-export async function applyRemoteChanges(changes) {
+const validId = (id) => (typeof id === 'string' && id.length > 0 && id.length <= 200) || Number.isFinite(id);
+
+/**
+ * Merge changes received from peer `from`; returns how many records were taken.
+ * Malformed records are skipped rather than failing the whole sync.
+ */
+export async function applyRemoteChanges(changes, { from } = {}) {
   const now = new Date().toISOString();
   const applied = await transact(SYNC_STORES, 'readwrite', async (stores) => {
     const counts = {};
     for (const name of SYNC_STORES) {
       counts[name] = 0;
-      for (const incoming of changes?.[name] || []) {
-        if (incoming?.id == null) continue;
+      const list = Array.isArray(changes?.[name]) ? changes[name] : [];
+      for (const incoming of list) {
+        if (!incoming || typeof incoming !== 'object' || !validId(incoming.id)) continue;
+        if (incoming.updatedAt != null && typeof incoming.updatedAt !== 'string') continue;
         const local = await promisify(stores[name].get(incoming.id));
         if (incomingWins(local, incoming)) {
-          await promisify(stores[name].put({ ...incoming, changedAt: now }));
+          const record = { ...forPeer(incoming), changedAt: now };
+          if (from != null) record.receivedFrom = from;
+          await promisify(stores[name].put(record));
           counts[name] += 1;
         }
       }

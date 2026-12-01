@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import TrackerItem from '../components/TrackerItem';
 import FilterMenu from '../components/library/FilterMenu';
@@ -6,7 +6,7 @@ import FilterSheet from '../components/library/FilterSheet';
 import { CloseIcon, SearchIcon } from '../components/icons';
 import {
   STATUS_FILTERS, TYPE_FILTERS, SORT_OPTIONS,
-  countByFilter, filterAndSortItems,
+  countByFilter, filterAndSortItems, filterItems,
 } from '../lib/items';
 import { collectTags } from '../lib/tags';
 import { scrollToTop } from '../lib/smoothScroll';
@@ -33,6 +33,10 @@ const SortIcon = () => (
     <path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4" />
   </svg>
 );
+
+// Big libraries (e.g. a whole MyAnimeList import) render in pages as you
+// scroll, so the first paint and every filter change stay quick.
+const PAGE_SIZE = 60;
 
 // Changing filter/sort while scrolled down jumps back to the top first, so the
 // scroll and the card animation don't fight each other.
@@ -67,14 +71,39 @@ export default function LibraryView({ items, loading, view, onViewChange, isMobi
     };
   }, []);
 
+  // Typing stays responsive: the list catches up with the search a beat later.
+  const deferredSearch = useDeferredValue(search);
   const counts = useMemo(() => countByFilter(items), [items]);
   // Status tab numbers follow the search, type and tag filters
   const statusCounts = useMemo(
-    () => countByFilter(filterAndSortItems(items, { ...view, statuses: [] })),
-    [items, view]
+    () => countByFilter(filterItems(items, { types, tags, search: deferredSearch })),
+    [items, types, tags, deferredSearch]
   );
   const allTags = useMemo(() => collectTags(items), [items]);
-  const displayItems = useMemo(() => filterAndSortItems(items, view), [items, view]);
+  const displayItems = useMemo(
+    () => filterAndSortItems(items, { statuses, types, tags, search: deferredSearch, sortBy }),
+    [items, statuses, types, tags, deferredSearch, sortBy]
+  );
+
+  // How many cards are rendered; back to one page whenever the result changes shape.
+  const listKey = JSON.stringify([statuses, types, tags, deferredSearch, sortBy]);
+  const [paging, setPaging] = useState({ key: listKey, limit: PAGE_SIZE });
+  const limit = paging.key === listKey ? paging.limit : PAGE_SIZE;
+  const shownItems = displayItems.length > limit ? displayItems.slice(0, limit) : displayItems;
+  const hasMore = shownItems.length < displayItems.length;
+  const sentinelRef = useRef(null);
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!hasMore || !el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) setPaging({ key: listKey, limit: limit + PAGE_SIZE });
+      },
+      { rootMargin: '1200px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMore, listKey, limit]);
 
   const typeOptions = TYPE_FILTERS.map((f) => ({ value: f.key, label: f.label, count: counts[f.key] || 0 }));
   const tagOptions = allTags.map((t) => ({ value: t.tag, label: t.tag, count: t.count }));
@@ -205,7 +234,7 @@ export default function LibraryView({ items, loading, view, onViewChange, isMobi
           ) : (
             <AnimatePresence mode="popLayout" initial={false}>
               {displayItems.length > 0 ? (
-                displayItems.map((item) => (
+                shownItems.map((item) => (
                   <motion.div
                     key={item.id}
                     className="item-motion"
@@ -247,6 +276,7 @@ export default function LibraryView({ items, loading, view, onViewChange, isMobi
             </AnimatePresence>
           )}
         </div>
+        {hasMore && !loading && <div ref={sentinelRef} className="items-list-sentinel" aria-hidden="true" />}
       </div>
 
       {isMobile && (

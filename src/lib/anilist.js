@@ -149,6 +149,7 @@ export async function searchAniList(search, { signal, perPage = 8 } = {}) {
   const data = await anilistRequest(SEARCH_QUERY, { search: query, perPage }, { signal });
   const results = data?.Page?.media ?? [];
   cache.set(key, results);
+  if (cache.size > 200) cache.delete(cache.keys().next().value); // oldest first
   return results;
 }
 
