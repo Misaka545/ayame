@@ -151,6 +151,18 @@ export async function putItems(list) {
   notify('items');
 }
 
+/** Write entries and history records together: all of them, or none on failure. */
+export async function putItemsAndHistory(itemList, historyList = []) {
+  await transact(['items', 'history'], 'readwrite', ({ items, history }) =>
+    Promise.all([
+      ...itemList.map((i) => promisify(items.put(stamp(i)))),
+      ...historyList.map((h) => promisify(history.put(stamp(h)))),
+    ])
+  );
+  notify('items');
+  if (historyList.length) notify('history');
+}
+
 export async function deleteItem(id) {
   await transact(['items'], 'readwrite', ({ items }) => promisify(items.put(tombstone({ id }))));
   notify('items');

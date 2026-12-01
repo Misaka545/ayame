@@ -74,12 +74,38 @@ const rewind = (iso) => (iso ? new Date(new Date(iso).getTime() - WATERMARK_OVER
 
 const isIso = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
 
+// Conflicts go to the newest edit, so a device whose clock runs ahead would
+// win every conflict, silently. Syncs between devices whose clocks differ by
+// more than this are refused instead. Generous enough for a slow upload;
+// clocks set automatically agree within seconds.
+export const MAX_CLOCK_SKEW_MS = 5 * 60_000;
+
+function describeGap(ms) {
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 120) return `${minutes} minutes`;
+  const hours = Math.round(ms / 3_600_000);
+  if (hours < 48) return `${hours} hours`;
+  const days = Math.round(ms / 86_400_000);
+  return `${days} days`;
+}
+
+/** An error message when `remoteNow` (ISO) is too far from `localNow`, else null. */
+export function clockSkewError(remoteNow, localNow = Date.now()) {
+  if (!isIso(remoteNow)) return null; // older app versions don't send their time
+  const gap = Date.parse(remoteNow) - localNow;
+  if (Math.abs(gap) <= MAX_CLOCK_SKEW_MS) return null;
+  return (
+    `The phone's clock is ${describeGap(Math.abs(gap))} ${gap > 0 ? 'ahead of' : 'behind'} the computer's. ` +
+    'Turn on automatic date and time on both devices, then sync again.'
+  );
+}
+
 // ---- host side ----
 
 /**
  * Handle one sync request from a client (called by the desktop's LAN server
  * bridge after it has checked the pairing token).
- * request: { protocol, deviceId, deviceName, since, changes }
+ * request: { protocol, deviceId, deviceName, sentAt, since, changes }
  */
 export async function handleSyncRequest(request) {
   if (request?.protocol !== SYNC_PROTOCOL) {
@@ -89,6 +115,9 @@ export async function handleSyncRequest(request) {
   if (typeof deviceId !== 'string' || !deviceId || deviceId.length > 100) {
     return { error: 'The other device sent an invalid request.' };
   }
+  // Checked before merging anything: wrong timestamps can't be taken back.
+  const skew = clockSkewError(request.sentAt);
+  if (skew) return { error: skew };
   const startedAt = new Date().toISOString();
   const me = await getDeviceInfo();
   const received = await applyRemoteChanges(request.changes, { from: deviceId });
@@ -131,6 +160,7 @@ export async function syncWithHost(send, { hostId } = {}) {
     protocol: SYNC_PROTOCOL,
     deviceId: me.id,
     deviceName: me.name,
+    sentAt: new Date().toISOString(),
     since: known?.pulledUpTo || null,
     changes: outgoing,
   });

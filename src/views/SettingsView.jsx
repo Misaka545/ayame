@@ -3,7 +3,7 @@ import { version } from '../../package.json';
 import ImportDialog from '../components/ImportDialog';
 import SyncPanel from '../components/SyncPanel';
 import { DownloadIcon, MoonIcon, SunIcon, UploadIcon } from '../components/icons';
-import { sanitizeImportedItem } from '../lib/items';
+import { buildBackup, parseBackup } from '../lib/backup';
 import { getStorageInfo, requestPersistentStorage } from '../lib/db';
 import { isDesktopApp, isNativeApp, openExternal } from '../lib/platform';
 import { getLenis } from '../lib/smoothScroll';
@@ -173,8 +173,8 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
   };
 
   const handleExport = () => {
-    confirm('Do you want to export your entire collection to a backup file?', () => {
-      downloadJson(items, `ayame-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`);
+    confirm('Export your entries and progress history to a backup file?', () => {
+      downloadJson(buildBackup(items, history), `ayame-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`);
     }, 'Export Backup');
   };
 
@@ -200,21 +200,27 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
         alert('Failed to parse JSON file.', 'Import Error');
         return;
       }
-      if (!Array.isArray(importedData)) {
-        alert('Invalid JSON structure. Needs to be an array of tracker items.', 'Import Error');
+      let backup;
+      try {
+        backup = parseBackup(importedData);
+      } catch (err) {
+        alert(err.message, 'Import Error');
         return;
       }
-      const validItems = importedData.map(sanitizeImportedItem).filter(Boolean);
-      const skipped = importedData.length - validItems.length;
+      const { items: validItems, history: validHistory, skipped } = backup;
       if (validItems.length === 0) {
         alert('No valid entries found in this file (each entry needs a title).', 'Import Error');
         return;
       }
-      const skippedNote = skipped > 0 ? ` ${skipped} invalid entr${skipped === 1 ? 'y' : 'ies'} will be skipped.` : '';
-      confirm(`Import ${validItems.length} items into this device's library? Entries with the same ID will be replaced.${skippedNote}`, async () => {
+      const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+      const what = validHistory.length
+        ? `${plural(validItems.length, 'entry', 'entries')} and ${plural(validHistory.length, 'progress record', 'progress records')}`
+        : plural(validItems.length, 'entry', 'entries');
+      const skippedNote = skipped > 0 ? ` ${plural(skipped, 'invalid record', 'invalid records')} will be skipped.` : '';
+      confirm(`Import ${what} into this device's library? Entries and records with the same ID will be replaced.${skippedNote}`, async () => {
         try {
-          await importItems(validItems);
-          alert(`Imported ${validItems.length} items.`, 'Success');
+          await importItems(validItems, validHistory);
+          alert(`Imported ${what}.`, 'Success');
         } catch (err) {
           console.error('Import failed:', err);
           alert('Import failed. No changes were saved.', 'Import Error');
@@ -319,7 +325,7 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
               onChange={handleImport}
               hidden
             />
-            <Row title="Export backup" desc="Save every entry to a .json file">
+            <Row title="Export backup" desc="Save every entry and your progress history to a .json file">
               <button className="settings-btn" onClick={handleExport}>
                 <UploadIcon size={16} />
                 Export

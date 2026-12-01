@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  getAllItems, putItem, putItems, deleteItem as dbDeleteItem,
+  getAllItems, putItem, putItemsAndHistory, deleteItem as dbDeleteItem,
   getHistoryForItem, putHistory, deleteHistory, subscribe,
 } from '../lib/db';
 import { prepareItemForSave } from '../lib/items';
@@ -113,8 +113,12 @@ export function useItems({ alert, showToast }) {
     });
   }, [enqueue, replaceLocal, removeLocal, showToast]);
 
-  // Writes already-sanitized entries; rejects so the caller can report failure.
-  const importItems = useCallback((validItems) => enqueue(() => putItems(validItems)), [enqueue]);
+  // Writes already-sanitized entries (and, from a backup, their history) in
+  // one go; rejects so the caller can report failure.
+  const importItems = useCallback(
+    (validItems, historyRecords = []) => enqueue(() => putItemsAndHistory(validItems, historyRecords)),
+    [enqueue]
+  );
 
   return {
     items: state.items,
