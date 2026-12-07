@@ -11,15 +11,20 @@
 //    to their cover by hash, and the host lists the covers it is missing.
 // 2. The client sends those covers and asks for the ones it is missing, in
 //    batches (covers are kept full size). Each side checks that a cover
-//    matches its hash before keeping it.
+//    matches its hash before keeping it. The computer keeps every cover; a
+//    phone only fetches as many as fit its space limit (coverLimit.js) and
+//    loads the others one by one when they're shown (coverCache.js).
 //
 // Watermarks are kept per peer and per direction, each in the clock of the
 // device that produced the changes, so clock differences between devices
 // don't lose updates.
 
 import {
-  applyRemoteChanges, getChangesSince, getCovers, getMeta, hasCovers, missingCoverRefs, newId, putCovers, setMeta,
+  applyRemoteChanges, getChangesSince, getCoverUsage, getCovers, getMeta, hasCovers, isQuotaError, markCoversOnHost,
+  missingCoverRefs, newId, putCovers, setMeta,
 } from './db';
+import { getCoverLimit } from './coverLimit';
+import { getArchiveKey, receiveArchiveKey } from './archiveKey';
 
 // 2: encrypted messages, covers exchanged by hash.
 export const SYNC_PROTOCOL = 2;
@@ -27,6 +32,10 @@ export const SYNC_PROTOCOL = 2;
 // Image data per covers request/answer. Well under the computer's request
 // limit even after encryption and base64.
 const COVER_BATCH_BYTES = 24 * 1024 * 1024;
+
+// A phone stops fetching covers once less room than this is left under its
+// limit, rather than fetching one just to drop another.
+const MIN_FETCH_ROOM = 2 * 1024 * 1024;
 
 // ---- identity ----
 
@@ -120,7 +129,7 @@ export function clockSkewError(remoteNow, localNow = Date.now()) {
  * Handle one request from a client (called by the desktop's LAN server bridge
  * once the message has decrypted with the pairing key).
  * request: { kind: 'records', protocol, deviceId, deviceName, requestId, sentAt, since, changes }
- *      or  { kind: 'covers',  protocol, deviceId, requestId, sentAt, covers, want }
+ *      or  { kind: 'covers',  protocol, deviceId, requestId, sentAt, covers, want, maxBytes? }
  * The answer echoes requestId, so the client can tell it isn't a replay.
  */
 export async function handleSyncRequest(request) {
@@ -143,7 +152,9 @@ export async function handleSyncRequest(request) {
     const want = Array.isArray(request.want) ? request.want : [];
     // One batch of what was asked for; `unknown` lists what this device
     // doesn't have, so the client stops asking for it.
-    const covers = await getCovers(want, { maxBytes: COVER_BATCH_BYTES });
+    // A phone near its space limit asks for less (`maxBytes`, optional).
+    const asked = Number.isFinite(request.maxBytes) && request.maxBytes > 0 ? request.maxBytes : COVER_BATCH_BYTES;
+    const covers = await getCovers(want, { maxBytes: Math.min(asked, COVER_BATCH_BYTES) });
     const have = await hasCovers(want);
     const unknown = want.filter((h) => !have.has(h));
     return answer({ protocol: SYNC_PROTOCOL, deviceId: me.id, covers, unknown, stored });
@@ -169,6 +180,8 @@ export async function handleSyncRequest(request) {
     // Covers the host's entries point to but it doesn't have: the client
     // sends the ones it has in the covers step.
     missingCovers: await missingCoverRefs(),
+    // Lets a phone read the Google Drive cover archive (coverArchive.js).
+    archiveKey: (await getArchiveKey()) || undefined,
   });
 }
 
@@ -219,6 +232,7 @@ export async function syncWithHost(send, { hostId } = {}) {
   if (!isIso(response.now)) throw new Error('The other device sent an invalid answer.');
 
   const received = await applyRemoteChanges(response.changes, { from: response.deviceId });
+  if (response.archiveKey) await receiveArchiveKey(response.archiveKey);
   const peer = await updatePeer(response.deviceId, {
     name: typeof response.deviceName === 'string' ? response.deviceName.slice(0, 40) : 'Computer',
     role: 'host',
@@ -231,9 +245,25 @@ export async function syncWithHost(send, { hostId } = {}) {
   // earlier sync that stopped half-way, because both lists cover everything.
   // Covers are full-size originals, so they go in batches of COVER_BATCH_BYTES
   // each way until both sides have everything they can get.
-  let give = await hasCovers(response.missingCovers).then((have) => [...have]);
+  const hostMissing = new Set(Array.isArray(response.missingCovers) ? response.missingCovers : []);
+  let give = await hasCovers([...hostMissing]).then((have) => [...have]);
   let want = await missingCoverRefs();
-  const covers = { sent: 0, received: 0 };
+  const covers = { sent: 0, received: 0, full: false };
+  const delivered = new Set();
+  let batches = 0;
+  // Fetch only while there's room under this device's limit; the rest load
+  // from the computer when they're shown.
+  const { limit } = await getCoverLimit();
+  const roomLeft = async () => (Number.isFinite(limit) ? limit - (await getCoverUsage()).bytes : Infinity);
+  const stopFetching = async () => {
+    // The host sends at least one cover, so this can end up one cover over;
+    // enforceCoverLimit() trims that after the sync.
+    if (want.length && (await roomLeft()) < MIN_FETCH_ROOM) {
+      want = [];
+      covers.full = true;
+    }
+  };
+  await stopFetching();
   while (give.length || want.length) {
     const batch = await getCovers(give, { maxBytes: COVER_BATCH_BYTES });
     const sending = new Set(batch.map((c) => c.hash));
@@ -248,23 +278,67 @@ export async function syncWithHost(send, { hostId } = {}) {
       sentAt: new Date().toISOString(),
       covers: batch,
       want,
+      maxBytes: Math.max(1, Math.floor(Math.min(await roomLeft(), COVER_BATCH_BYTES))),
     });
     checkAnswer(answer, coversId);
     covers.sent += batch.length;
+    sending.forEach((h) => delivered.add(h));
 
     const got = Array.isArray(answer.covers) ? answer.covers : [];
-    covers.received += await putCovers(got);
+    try {
+      // Not shown yet, so ranked below anything shown; among themselves the
+      // first fetched (newest entries) rank highest and are dropped last.
+      covers.received += await putCovers(got, { usedAt: 1_000_000 - batches });
+      batches += 1;
+    } catch (err) {
+      // The device is fuller than it said: keep sending ours, stop fetching.
+      if (!isQuotaError(err)) throw err;
+      want = [];
+      covers.full = true;
+      continue;
+    }
     const settled = new Set([...got.map((c) => c?.hash), ...(Array.isArray(answer.unknown) ? answer.unknown : [])]);
     const before = want.length;
     want = want.filter((h) => !settled.has(h));
     if (!batch.length && want.length === before) break; // the host can't help with the rest
+    await stopFetching();
   }
+
+  // Covers made here that the computer now has no longer need to stay here.
+  // It lists every cover its entries use but lacks, so one not listed (or
+  // just delivered) is there.
+  const { pending } = await getCoverUsage();
+  await markCoversOnHost(pending.filter((h) => !hostMissing.has(h) || delivered.has(h)));
 
   return {
     sent: countChanges(outgoing),
     received: (received.items || 0) + (received.history || 0),
     covers,
     peer,
+  };
+}
+
+/**
+ * Ask the host for a few covers right away (they're on screen but not on this
+ * device). Returns { covers: [{ hash, data }], unknown: [hash] }; the caller
+ * stores them.
+ */
+export async function fetchCoversFromHost(send, want) {
+  const me = await getDeviceInfo();
+  const requestId = newId();
+  const answer = await send({
+    kind: 'covers',
+    protocol: SYNC_PROTOCOL,
+    deviceId: me.id,
+    requestId,
+    sentAt: new Date().toISOString(),
+    covers: [],
+    want,
+  });
+  checkAnswer(answer, requestId);
+  return {
+    covers: Array.isArray(answer.covers) ? answer.covers : [],
+    unknown: Array.isArray(answer.unknown) ? answer.unknown : [],
   };
 }
 

@@ -45,7 +45,7 @@ export function useItems({ alert, showToast }) {
       },
       (err) => {
         console.error('Failed to load library:', err);
-        alert('Could not open the local database. Your browser may be blocking storage for this site.', 'Storage Error');
+        alert('Your browser may be blocking storage for this site.', 'Couldn’t open your library', { tone: 'error' });
         setState((s) => ({ ...s, loaded: true }));
       }
     );
@@ -65,7 +65,7 @@ export function useItems({ alert, showToast }) {
     queue.current = run
       .catch((err) => {
         console.error(err);
-        if (errorMessage) alert(errorMessage, 'Save Error');
+        if (errorMessage) alert(errorMessage, 'Couldn’t save', { tone: 'error' });
       })
       .finally(() => {
         pending.current -= 1;
@@ -119,7 +119,8 @@ export function useItems({ alert, showToast }) {
     (validItems, historyRecords = [], covers = []) =>
       enqueue(async () => {
         // Covers first, so entries never point at one that failed to save.
-        if (covers.length) await putCovers(covers);
+        // The computer may not have these yet, so they stay on this device.
+        if (covers.length) await putCovers(covers, { pending: true });
         await putItemsAndHistory(validItems, historyRecords);
       }),
     [enqueue]

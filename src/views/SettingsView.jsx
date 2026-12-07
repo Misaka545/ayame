@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { version } from '../../package.json';
 import ImportDialog from '../components/ImportDialog';
 import SyncPanel from '../components/SyncPanel';
-import { DownloadIcon, MoonIcon, SunIcon, UploadIcon } from '../components/icons';
+import DrivePanel from '../components/DrivePanel';
+import { DownloadIcon, ExternalIcon, MoonIcon, SunIcon, UploadIcon } from '../components/icons';
 import { backupBlob, buildBackup, parseBackup } from '../lib/backup';
-import { getCoversInUse, getStorageBreakdown, getStorageInfo, pruneCovers, requestPersistentStorage } from '../lib/db';
+import { getCoversInUse, getStorageBreakdown, getStorageInfo, pruneCovers, requestPersistentStorage, subscribe } from '../lib/db';
+import { getCoverLimit, saveCoverLimitSetting } from '../lib/coverLimit';
+import { enforceCoverLimit } from '../lib/coverCache';
 import { isDesktopApp, isNativeApp, openExternal } from '../lib/platform';
 import { getLenis } from '../lib/smoothScroll';
 import './SettingsView.css';
@@ -13,6 +16,7 @@ const SECTIONS = [
   { id: 'appearance', label: 'Appearance' },
   { id: 'sync', label: 'Devices & Sync' },
   { id: 'storage', label: 'Storage' },
+  { id: 'drive', label: 'Google Drive' },
   { id: 'backup', label: 'Backup' },
   { id: 'import', label: 'Import' },
   { id: 'about', label: 'About' },
@@ -34,7 +38,15 @@ const plural = (n, one, many) => `${n.toLocaleString('en')} ${n === 1 ? one : ma
 // What takes up the space, biggest first.
 function StorageBreakdown({ breakdown }) {
   const rows = [
-    { key: 'covers', label: 'Custom covers', count: plural(breakdown.covers.count, 'cover', 'covers'), bytes: breakdown.covers.bytes },
+    {
+      key: 'covers',
+      label: 'Custom covers',
+      // A phone may hold only some of the library's covers.
+      count: breakdown.covers.inLibrary > breakdown.covers.count
+        ? `${breakdown.covers.count} of ${breakdown.covers.inLibrary} on this device`
+        : plural(breakdown.covers.count, 'cover', 'covers'),
+      bytes: breakdown.covers.bytes,
+    },
     { key: 'items', label: 'Entries', count: plural(breakdown.items.count, 'entry', 'entries'), bytes: breakdown.items.bytes },
     { key: 'history', label: 'Progress history', count: plural(breakdown.history.count, 'record', 'records'), bytes: breakdown.history.bytes },
   ].sort((a, b) => b.bytes - a.bytes);
@@ -56,12 +68,43 @@ function StorageBreakdown({ breakdown }) {
   );
 }
 
+const breakdownTotal = (b) => (b ? b.covers.bytes + b.items.bytes + b.history.bytes : null);
+
 function formatBytes(bytes) {
   if (bytes == null) return '—';
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`;
   if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
-  return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+  return `${(bytes / 1024 ** 3).toFixed(1).replace(/\.0$/, '')} GB`;
+}
+
+const GB = 1024 ** 3;
+const LIMIT_PRESETS = [1, 2, 5, 10, 20, 50, 100].map((n) => n * GB);
+
+// How much space covers may take on this phone/browser (see coverLimit.js).
+function CoverLimitSelect({ info, onChange, disabled }) {
+  const { setting, room } = info;
+  const known = Number.isFinite(room);
+  const value = setting.mode === 'custom' ? String(setting.bytes) : setting.mode;
+  const presets = LIMIT_PRESETS.filter((b) => !known || b < room || b === setting.bytes);
+  if (setting.mode === 'custom' && !presets.includes(setting.bytes)) presets.unshift(setting.bytes);
+  return (
+    <select
+      className="settings-select"
+      value={value}
+      disabled={disabled}
+      aria-label="Space for covers on this device"
+      onChange={(e) => {
+        const v = e.target.value;
+        onChange(v === 'all' ? { mode: 'all' } : { mode: 'custom', bytes: Number(v) });
+      }}
+    >
+      <option value="all">No limit</option>
+      {presets.map((b) => (
+        <option key={b} value={String(b)}>Up to {formatBytes(b)}</option>
+      ))}
+    </select>
+  );
 }
 
 // Height of the desktop app's title bar (0 in browsers), for scroll offsets
@@ -149,6 +192,28 @@ function Row({ title, desc, children }) {
   );
 }
 
+// One fact in About: label on the left, value on the right.
+function AboutRow({ label, note, children }) {
+  return (
+    <div className="about-row">
+      <span className="about-label">{label}</span>
+      <span className="about-value">
+        {children}
+        {note && <span className="about-note">{note}</span>}
+      </span>
+    </div>
+  );
+}
+
+function ExternalLink({ href, children }) {
+  return (
+    <button type="button" className="about-link" onClick={() => openExternal(href)}>
+      {children}
+      <ExternalIcon size={13} />
+    </button>
+  );
+}
+
 function ThemePicker({ theme, onChange }) {
   const options = [
     { value: 'light', label: 'Light', Icon: SunIcon },
@@ -178,19 +243,56 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
   const fileInputRef = useRef(null);
   const [storage, setStorage] = useState(null);
   const [breakdown, setBreakdown] = useState(null);
+  const [coverLimit, setCoverLimit] = useState(null);
   const [cleaning, setCleaning] = useState(false);
   const [importSource, setImportSource] = useState(null); // 'mal' | 'anilist' | null
   const desktop = isDesktopApp();
   const android = isNativeApp();
   const [activeSection, pinSection] = useActiveSection();
 
-  // Refreshed whenever the library changes (sync, edits, imports, clean-up).
+  // This device's storage. Refreshed whenever the library or its covers
+  // change (sync, edits, imports, covers loaded or dropped, clean-up).
+  const refreshStorage = useCallback(async () => {
+    const [info, b, limit] = await Promise.all([
+      getStorageInfo(),
+      getStorageBreakdown().catch((err) => console.error('Storage breakdown failed:', err)),
+      getCoverLimit({ hub: desktop }).catch((err) => console.error('Cover limit failed:', err)),
+    ]);
+    setStorage(info);
+    if (b) setBreakdown(b);
+    if (limit) setCoverLimit(limit);
+  }, [desktop]);
+
   useEffect(() => {
-    let alive = true;
-    getStorageInfo().then((info) => alive && setStorage(info));
-    getStorageBreakdown().then((b) => alive && setBreakdown(b), (err) => console.error('Storage breakdown failed:', err));
-    return () => { alive = false; };
-  }, [items, history]);
+    refreshStorage();
+  }, [items, history, refreshStorage]);
+
+  useEffect(() => {
+    let timer = null;
+    const unsubscribe = subscribe((scope) => {
+      if (scope !== 'covers') return;
+      clearTimeout(timer);
+      timer = setTimeout(refreshStorage, 400); // covers arrive in bursts
+    });
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [refreshStorage]);
+
+  const handleCoverLimit = async (setting) => {
+    setCleaning(true);
+    try {
+      await saveCoverLimitSetting(setting);
+      await enforceCoverLimit();
+    } catch (err) {
+      console.error('Could not change the cover limit:', err);
+      alert('Nothing was changed.', 'Couldn’t change the limit', { tone: 'error' });
+    } finally {
+      await refreshStorage();
+      setCleaning(false);
+    }
+  };
 
   const jumpTo = (id) => (e) => {
     e.preventDefault();
@@ -203,41 +305,36 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
   };
 
   const handleExport = () => {
-    confirm('Export your entries, progress history and custom covers to a backup file?', async () => {
+    confirm('Entries, progress history and custom covers, saved as a .json file.', async () => {
       try {
         const covers = await getCoversInUse();
         downloadBlob(backupBlob(buildBackup(items, history, covers)), `ayame-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`);
       } catch (err) {
         console.error('Export failed:', err);
-        alert('Could not create the backup file.', 'Export Backup');
+        alert('Nothing was saved. Try again.', 'Couldn’t create the backup', { tone: 'error' });
       }
-    }, 'Export Backup');
+    }, 'Export backup?', 'Export');
   };
 
   const handlePersist = async () => {
     const granted = await requestPersistentStorage();
     setStorage(await getStorageInfo());
     if (!granted) {
-      alert('Your browser declined persistent storage. Installing Ayame as an app (browser menu → Install) usually allows it. Keep exporting backups regularly.', 'Storage');
+      alert('Installing Ayame as an app (browser menu → Install) usually allows it. Until then, export backups now and then.', 'Browser said no', { tone: 'warning' });
     }
   };
 
-  // Only removes covers no entry uses any more; covers in use are never touched.
+  // Only removes covers no entry uses any more.
   const handleFreeUp = async () => {
     setCleaning(true);
     try {
       const { count, bytes } = await pruneCovers();
-      setStorage(await getStorageInfo());
-      setBreakdown(await getStorageBreakdown());
-      alert(
-        count
-          ? `Freed ${formatBytes(bytes)} by removing ${plural(count, 'cover', 'covers')} no entry uses any more.`
-          : 'Nothing to clean up. Every stored cover belongs to an entry.',
-        'Free Up Space'
-      );
+      await refreshStorage();
+      if (count) alert(`Removed ${plural(count, 'unused cover', 'unused covers')}.`, `Freed ${formatBytes(bytes)}`, { tone: 'success' });
+      else alert('There are no unused covers.', 'Nothing to clean up');
     } catch (err) {
       console.error('Clean-up failed:', err);
-      alert('Could not free up space. Nothing was changed.', 'Free Up Space');
+      alert('Nothing was changed.', 'Couldn’t free up space', { tone: 'error' });
     } finally {
       setCleaning(false);
     }
@@ -254,39 +351,37 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
       try {
         importedData = JSON.parse(event.target.result);
       } catch {
-        alert('Failed to parse JSON file.', 'Import Error');
+        alert('This file isn’t valid JSON.', 'Can’t import', { tone: 'error' });
         return;
       }
       let backup;
       try {
         backup = parseBackup(importedData);
       } catch (err) {
-        alert(err.message, 'Import Error');
+        alert(err.message, 'Can’t import', { tone: 'error' });
         return;
       }
       const { items: validItems, history: validHistory, covers: validCovers, skipped } = backup;
       if (validItems.length === 0) {
-        alert('No valid entries found in this file (each entry needs a title).', 'Import Error');
+        alert('No entries with a title were found in this file.', 'Can’t import', { tone: 'error' });
         return;
       }
       const what = validHistory.length
         ? `${plural(validItems.length, 'entry', 'entries')} and ${plural(validHistory.length, 'progress record', 'progress records')}`
         : plural(validItems.length, 'entry', 'entries');
-      const skippedNote = skipped > 0 ? ` ${plural(skipped, 'invalid record', 'invalid records')} will be skipped.` : '';
-      confirm(`Import ${what} into this device's library? Entries and records with the same ID will be replaced.${skippedNote}`, async () => {
+      const skippedNote = skipped > 0 ? ` ${plural(skipped, 'invalid record is', 'invalid records are')} skipped.` : '';
+      confirm(`Adds ${what}. Entries with the same ID are replaced.${skippedNote}`, async () => {
         try {
           await importItems(validItems, validHistory, validCovers);
-          alert(`Imported ${what}.`, 'Success');
+          alert(`Added ${what}.`, 'Backup restored', { tone: 'success' });
         } catch (err) {
           console.error('Import failed:', err);
-          alert('Import failed. No changes were saved.', 'Import Error');
+          alert('No changes were saved.', 'Import failed', { tone: 'error' });
         }
-      }, 'Import Backup');
+      }, 'Restore this backup?', 'Restore');
     };
     reader.readAsText(file);
   };
-
-  const usagePct = storage?.usage != null && storage?.quota ? Math.min(100, (storage.usage / storage.quota) * 100) : null;
 
   return (
     <div className="fade-in content-container settings-view">
@@ -311,7 +406,7 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
 
         <div className="settings-sections">
           <Section id="appearance" title="Appearance">
-            <Row title="Theme" desc="How Ayame looks on this device">
+            <Row title="Theme">
               <ThemePicker theme={theme} onChange={onSetTheme} />
             </Row>
           </Section>
@@ -327,31 +422,21 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
           </Section>
 
           <Section id="storage" title="Storage">
-            <div className="setting-item setting-item-stack">
-              <div className="setting-info">
-                <span className="setting-title">Space used</span>
-                <span className="setting-desc">
-                  {formatBytes(storage?.usage)} used
-                  {/* The quota is the browser engine's ceiling for this app, worked out
-                      from the device's disk size; Ayame can't set it. */}
-                  {storage?.quota ? ` · this device allows up to ${formatBytes(storage.quota)}` : ''}
-                </span>
-              </div>
-              {usagePct != null && (
-                <div
-                  className="settings-meter"
-                  role="meter"
-                  aria-label="Storage used"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={Math.round(usagePct)}
-                >
-                  <span style={{ width: `${Math.max(usagePct, 0.75)}%` }} />
-                </div>
-              )}
-            </div>
+            {/* What Ayame itself takes up on this device. */}
+            <Row title="Space used" desc={formatBytes(storage?.usage ?? breakdownTotal(breakdown))} />
             {breakdown && <StorageBreakdown breakdown={breakdown} />}
-            <Row title="Free up space" desc="Removes covers left over from replaced or deleted entries. Covers in use stay full size.">
+            {/* The computer keeps every cover, so only other devices get a limit. */}
+            {coverLimit && !desktop && (
+              <Row
+                title="Space for covers"
+                desc={`${formatBytes(coverLimit.used)} used. ${coverLimit.setting.mode === 'custom'
+                  ? 'Others'
+                  : 'If the phone runs low, others'} load from your computer when shown.`}
+              >
+                <CoverLimitSelect info={coverLimit} onChange={handleCoverLimit} disabled={cleaning} />
+              </Row>
+            )}
+            <Row title="Free up space" desc="Remove covers no entry uses">
               <button className="settings-btn" onClick={handleFreeUp} disabled={cleaning}>
                 {cleaning ? 'Cleaning up…' : 'Clean up'}
               </button>
@@ -361,8 +446,8 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
               <Row
                 title="Protected from cleanup"
                 desc={storage?.persisted
-                  ? 'On — your library won’t be cleared automatically'
-                  : 'Off — the browser may clear data when the disk is low'}
+                  ? 'Your library won’t be cleared automatically'
+                  : 'The browser may clear data when the disk is low'}
               >
                 {storage && !storage.persisted && (
                   <button className="settings-btn" onClick={handlePersist}>Protect</button>
@@ -372,10 +457,14 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
             )}
           </Section>
 
+          <Section id="drive" title="Google Drive" description="A copy of your custom covers in your own Drive.">
+            <DrivePanel confirm={confirm} alert={alert} />
+          </Section>
+
           <Section
             id="backup"
             title="Backup"
-            description="Your library lives only on your devices. Export a backup now and then, and use it to move to a new device."
+            description="Your library lives only on your devices."
           >
             <input
               type="file"
@@ -384,13 +473,13 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
               onChange={handleImport}
               hidden
             />
-            <Row title="Export backup" desc="Save every entry, your progress history and custom covers to a .json file">
+            <Row title="Export backup" desc="Entries, history and covers as .json">
               <button className="settings-btn" onClick={handleExport}>
                 <UploadIcon size={16} />
                 Export
               </button>
             </Row>
-            <Row title="Restore from backup" desc="Add entries from an Ayame .json file">
+            <Row title="Restore from backup" desc="From an Ayame .json file">
               <button className="settings-btn" onClick={() => fileInputRef.current?.click()}>
                 <DownloadIcon size={16} />
                 Choose file
@@ -401,7 +490,7 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
           <Section
             id="import"
             title="Import from other sites"
-            description="You’ll see a preview before anything is saved."
+            description="You’ll see a preview first."
           >
             <Row title="MyAnimeList" desc="From an exported .xml or .xml.gz list">
               <button className="settings-btn" onClick={() => setImportSource('mal')}>Import</button>
@@ -412,44 +501,31 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
           </Section>
 
           <Section id="about" title="About">
-            <div className="settings-about">
-              <img src="/icon.png" alt="" className="settings-about-icon" />
-              <div className="settings-about-text">
-                <span className="settings-about-name">Ayame</span>
-                <span className="setting-desc">A private, offline tracker for anime, manga, films and books.</span>
+            <div className="about-header">
+              <img src="/icon.png" alt="" className="about-icon" />
+              <div className="about-heading">
+                <div className="about-name">
+                  Ayame
+                  <span className="about-version">v{version}</span>
+                </div>
+                <p className="about-tagline">A private tracker for anime, manga, films and books.</p>
               </div>
             </div>
-            <dl className="settings-facts">
-              <div>
-                <dt>Version</dt>
-                <dd>{version}</dd>
-              </div>
-              <div>
-                <dt>Edition</dt>
-                <dd>{desktop ? 'Windows desktop' : android ? 'Android' : 'Web'}</dd>
-              </div>
-              <div>
-                <dt>Your data</dt>
-                <dd>
-                  {desktop
-                    ? 'Stored on this computer, in %APPDATA%\\Ayame'
-                    : android ? 'Stored in the app, on this phone' : 'Stored in this browser, on this device'}
-                  <span className="settings-facts-note">No account, no tracking</span>
-                </dd>
-              </div>
-              <div>
-                <dt>Title search</dt>
-                <dd>
-                  <button type="button" className="settings-link" onClick={() => openExternal('https://anilist.co')}>
-                    AniList
-                  </button>
-                </dd>
-              </div>
-              <div>
-                <dt>License</dt>
-                <dd>MIT</dd>
-              </div>
-            </dl>
+            <AboutRow label="Platform">{desktop ? 'Windows' : android ? 'Android' : 'Web'}</AboutRow>
+            <AboutRow
+              label="Your data"
+              note={desktop ? '%APPDATA%\\Ayame' : undefined}
+            >
+              {desktop ? 'On this computer' : android ? 'On this phone' : 'In this browser'}
+            </AboutRow>
+            <AboutRow label="Privacy">No account, no analytics</AboutRow>
+            <AboutRow label="Title search">
+              <ExternalLink href="https://anilist.co">AniList</ExternalLink>
+            </AboutRow>
+            <AboutRow label="Source code">
+              <ExternalLink href="https://github.com/Misaka545/ayame">GitHub</ExternalLink>
+            </AboutRow>
+            <AboutRow label="License">MIT</AboutRow>
           </Section>
         </div>
       </div>
@@ -465,7 +541,7 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
             const parts = [`${added} added`];
             if (updated) parts.push(`${updated} updated`);
             if (skipped) parts.push(`${skipped} left unchanged`);
-            alert(`Import finished: ${parts.join(', ')}.`, 'Import Complete');
+            alert(`${parts.join(', ')}.`, 'Import complete', { tone: 'success' });
           }}
         />
       )}

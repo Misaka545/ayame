@@ -11,7 +11,7 @@ import { readCoverImage } from '../utils/coverImage';
 import { lockScroll } from '../lib/smoothScroll';
 import './EntryForm.css';
 import './TrackerItem.css'; // shares the media view's dialog styles
-export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSuggestions = [] }) {
+export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSuggestions = [], alert = window.alert }) {
   const [title, setTitle] = useState('');
   const [coverUrl, setCoverUrl] = useState('');
   const [type, setType] = useState('anime');
@@ -97,7 +97,7 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
       e.target.value = '';
     } catch (err) {
       console.error(err);
-      alert(err?.message || 'That image could not be used.');
+      alert(err?.message || 'Try a different image.', 'Can’t use this image', { tone: 'error' });
     }
   };
 

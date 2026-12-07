@@ -143,11 +143,11 @@ async function hostProtocol(host, port) {
  * message is encrypted with a key made from the pairing code, which itself
  * never leaves the device.
  */
-export function httpTransport({ host, port, token }) {
+export function httpTransport({ host, port, token }, { timeoutMs = 120_000 } = {}) {
   return async (request) => {
     const body = JSON.stringify(await seal(token, request, AAD_REQUEST));
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 120_000);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     let res;
     try {
       res = await fetch(`http://${host}:${port}/ayame/sync`, {

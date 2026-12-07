@@ -234,103 +234,109 @@
   font-size: 0.75rem;
 }
 
-.settings-meter {
-  height: 6px;
-  overflow: hidden;
-  background: var(--bg-input);
-  border-radius: var(--radius-pill);
-}
-
-.settings-meter span {
-  display: block;
-  height: 100%;
-  background: var(--surface-cream);
-  border-radius: inherit;
-}
-
-.settings-about {
+/* ---- about ---- */
+.about-header {
   display: flex;
   align-items: center;
   gap: 1rem;
 }
 
-.settings-about-icon {
-  width: 52px;
-  height: 52px;
+.about-icon {
+  width: 56px;
+  height: 56px;
   flex-shrink: 0;
   object-fit: contain;
-  border-radius: 12px;
+  border-radius: 14px;
   border: 1px solid var(--border-light);
 }
 
-.settings-about-text {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
+.about-heading {
   min-width: 0;
 }
 
-.settings-about-name {
+.about-name {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
   color: var(--surface-cream);
-  font-family: var(--font-serif);
-  font-size: 1.2rem;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   line-height: 1.2;
 }
 
-/* Label / value pairs */
-.settings-facts {
-  display: grid;
-  gap: 0.6rem;
-}
-
-.settings-facts > div {
-  display: grid;
-  grid-template-columns: 8.5rem minmax(0, 1fr);
-  gap: 1rem;
-  align-items: baseline;
-}
-
-.settings-facts dt {
-  color: var(--text-muted);
-  font-size: 0.8rem;
-}
-
-.settings-facts dd {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: 0.85rem;
+.about-version {
+  padding: 0.12rem 0.5rem;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0;
   font-variant-numeric: tabular-nums;
+}
+
+.about-tagline {
+  margin: 0.2rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.settings-card > .about-row {
+  padding-block: 0.7rem;
+}
+
+.about-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.85rem;
+}
+
+.about-label {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.about-value {
+  min-width: 0;
+  color: var(--text-primary);
+  text-align: right;
   overflow-wrap: anywhere;
 }
 
-.settings-facts-note {
+.about-note {
   display: block;
   margin-top: 0.1rem;
   color: var(--text-muted);
-  font-size: 0.78rem;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.75rem;
 }
 
-.settings-link {
+.about-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
   padding: 0;
   background: none;
   border: none;
   color: var(--text-primary);
   font: inherit;
-  text-decoration: underline;
-  text-decoration-color: var(--border-focus);
-  text-underline-offset: 3px;
   cursor: pointer;
+  transition: color 0.15s;
 }
 
-.settings-link:hover {
-  text-decoration-color: currentColor;
+.about-link svg {
+  color: var(--text-muted);
+  transition: color 0.15s, transform 0.15s;
 }
 
-@media (max-width: 420px) {
-  .settings-facts > div {
-    grid-template-columns: 1fr;
-    gap: 0.1rem;
-  }
+.about-link:hover svg,
+.about-link:focus-visible svg {
+  color: currentColor;
+  transform: translate(1px, -1px);
 }
 
 /* ---- phone ---- */
@@ -411,4 +417,34 @@
   flex-shrink: 0;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
+}
+
+.settings-select {
+  max-width: 100%;
+  padding: 0.5rem 2rem 0.5rem 0.95rem;
+  background: var(--bg-input)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right 0.8rem center;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-pill);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.825rem;
+  font-weight: 500;
+  cursor: pointer;
+  appearance: none;
+}
+
+.settings-select:hover:not(:disabled) {
+  border-color: var(--border-focus);
+}
+
+.settings-select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.settings-select option {
+  background: var(--bg-card);
+  color: var(--text-primary);
 }

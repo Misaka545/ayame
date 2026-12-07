@@ -17,11 +17,19 @@
 // image, and loading the library never reads it: a cover is fetched only
 // when it is about to be shown (useCoverSrc), and big Blobs stay on disk.
 // Covers are exchanged with peers separately, only when a device lacks one.
+//
+// Each device also keeps its own notes on the covers it holds (`coverInfo`,
+// never synced): { hash, size, usedAt, pending }. A phone keeps only as many
+// covers as its space limit allows (coverLimit.js) and drops the ones shown
+// least recently; the computer keeps them all, and a dropped cover loads from
+// it again when it's shown. `pending` marks covers made or imported here that
+// the computer doesn't have yet: they may be the only copy, so they're never
+// dropped to make room.
 import { isCoverHash } from './sha256';
 import { coverFromDataUrl, dataUrlFromBlob } from './coverData';
 
 let DB_NAME = 'ayame';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 const EPOCH = new Date(0).toISOString();
 
 let dbPromise = null;
@@ -87,6 +95,8 @@ function openDb() {
       if (!db.objectStoreNames.contains('items')) db.createObjectStore('items', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
       if (!db.objectStoreNames.contains('covers')) db.createObjectStore('covers', { keyPath: 'hash' });
+      // v5: filled in by reconcileCoverInfo() at start-up.
+      if (!db.objectStoreNames.contains('coverInfo')) db.createObjectStore('coverInfo', { keyPath: 'hash' });
       ensureChangedAtIndex(tx.objectStore('items'));
 
       if (!db.objectStoreNames.contains('history')) {
@@ -176,6 +186,9 @@ function notify(scope) {
 if (channel) channel.onmessage = (e) => listeners.forEach((fn) => fn(e.data));
 
 /** Subscribe to data changes ('items' | 'history' | 'covers'); returns an unsubscribe fn. */
+/** Tell listeners (here and in other tabs) that `scope` changed. */
+export const notifyScope = (scope) => notify(scope);
+
 export function subscribe(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -197,12 +210,18 @@ const alive = (r) => !r.deletedAt;
 // A 10 MB image file as a data: URL (base64 adds a third), with room to spare.
 const MAX_COVER_LENGTH = 14 * 1024 * 1024;
 
+const infoFor = (hash, blob, { pending = false, usedAt = 0 } = {}) => ({ hash, size: blob.size, usedAt, pending });
+
+/** Whether a write failed because the device (or the browser's share of it) is full. */
+export const isQuotaError = (err) =>
+  err?.name === 'QuotaExceededError' || /quota|no space|disk.*full/i.test(err?.message || '');
+
 /**
  * The stored form of an entry: a newly chosen custom cover (a data: URL in
  * coverUrl) is saved to `covers` and replaced by its coverRef. A web cover
  * (http/https) replaces any custom one. Otherwise coverRef is kept as given.
  */
-async function dehydrate(item, covers) {
+async function dehydrate(item, { covers, coverInfo }) {
   const { coverUrl } = item;
   if (typeof coverUrl === 'string' && coverUrl.startsWith('data:')) {
     const cover = coverFromDataUrl(coverUrl);
@@ -210,7 +229,11 @@ async function dehydrate(item, covers) {
       const { coverRef: _ref, ...rest } = item;
       return { ...rest, coverUrl: '' };
     }
-    if (!(await promisify(covers.count(cover.hash)))) await promisify(covers.put({ hash: cover.hash, blob: cover.blob }));
+    if (!(await promisify(covers.count(cover.hash)))) {
+      await promisify(covers.put({ hash: cover.hash, blob: cover.blob }));
+      // Chosen on this device: the computer doesn't have it yet.
+      await promisify(coverInfo.put(infoFor(cover.hash, cover.blob, { pending: true, usedAt: Date.now() })));
+    }
     return { ...item, coverUrl: '', coverRef: cover.hash };
   }
   if (coverUrl && item.coverRef !== undefined) {
@@ -270,8 +293,10 @@ export async function hasCovers(hashes) {
 /**
  * Store covers from a peer or a backup ({ hash, data }); each must be an image
  * whose canonical text matches its hash. Returns how many were new.
+ * `pending`: the computer may not have them (a backup restored here).
+ * `usedAt`: they're about to be shown.
  */
-export async function putCovers(list) {
+export async function putCovers(list, { pending = false, usedAt = 0 } = {}) {
   const valid = [];
   for (const c of Array.isArray(list) ? list : []) {
     if (!c || !isCoverHash(c.hash) || typeof c.data !== 'string' || c.data.length > MAX_COVER_LENGTH) continue;
@@ -279,11 +304,12 @@ export async function putCovers(list) {
     if (cover && cover.text === c.data && cover.hash === c.hash) valid.push(cover);
   }
   if (!valid.length) return 0;
-  const added = await transact(['covers'], 'readwrite', async ({ covers }) => {
+  const added = await transact(['covers', 'coverInfo'], 'readwrite', async ({ covers, coverInfo }) => {
     let n = 0;
     for (const { hash, blob } of valid) {
       if (await promisify(covers.count(hash))) continue;
       await promisify(covers.put({ hash, blob }));
+      await promisify(coverInfo.put(infoFor(hash, blob, { pending, usedAt })));
       n += 1;
     }
     return n;
@@ -294,11 +320,14 @@ export async function putCovers(list) {
 
 async function coverRefsAndKeys(stores) {
   const [items, keys] = await Promise.all([promisify(stores.items.getAll()), promisify(stores.covers.getAllKeys())]);
-  const refs = new Set(items.filter(alive).map((i) => i.coverRef).filter(isCoverHash));
+  // Most recently changed entries first, so a phone with little room fetches
+  // the covers you're most likely to look at.
+  const recent = items.filter(alive).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+  const refs = new Set(recent.map((i) => i.coverRef).filter(isCoverHash));
   return { refs, keys: new Set(keys) };
 }
 
-/** Covers that entries here point to but this device doesn't have yet. */
+/** Covers that entries here point to but this device doesn't have, newest entries first. */
 export async function missingCoverRefs() {
   return transact(['items', 'covers'], 'readonly', async (stores) => {
     const { refs, keys } = await coverRefsAndKeys(stores);
@@ -315,29 +344,130 @@ export async function getCoversInUse() {
   return getCovers(refs);
 }
 
+/**
+ * Make sure every stored cover has its coverInfo and drop info for covers
+ * that are gone. Covers from before v5 might be the only copy, so they count
+ * as pending until a sync shows the computer has them.
+ */
+export async function reconcileCoverInfo() {
+  await transact(['covers', 'coverInfo'], 'readwrite', async ({ covers, coverInfo }) => {
+    const [keys, infoKeys] = await Promise.all([promisify(covers.getAllKeys()), promisify(coverInfo.getAllKeys())]);
+    const have = new Set(keys);
+    const known = new Set(infoKeys);
+    for (const hash of infoKeys) if (!have.has(hash)) await promisify(coverInfo.delete(hash));
+    for (const hash of keys) {
+      if (known.has(hash)) continue;
+      const record = await promisify(covers.get(hash));
+      if (record?.blob) await promisify(coverInfo.put(infoFor(hash, record.blob, { pending: true })));
+    }
+  });
+}
+
+/** Covers held on this device: { count, bytes, pending: [hash], hashes: [hash] }. */
+export async function getCoverUsage() {
+  const all = await transact(['coverInfo'], 'readonly', ({ coverInfo }) => promisify(coverInfo.getAll()));
+  return {
+    count: all.length,
+    bytes: all.reduce((n, i) => n + (i.size || 0), 0),
+    pending: all.filter((i) => i.pending).map((i) => i.hash),
+    hashes: all.map((i) => i.hash),
+  };
+}
+
+/** The computer has these now: they no longer have to stay on this device. */
+export async function markCoversOnHost(hashes) {
+  const list = (Array.isArray(hashes) ? hashes : []).filter(isCoverHash);
+  if (!list.length) return;
+  await transact(['coverInfo'], 'readwrite', async ({ coverInfo }) => {
+    for (const hash of list) {
+      const info = await promisify(coverInfo.get(hash));
+      if (info?.pending) await promisify(coverInfo.put({ ...info, pending: false }));
+    }
+  });
+}
+
+// When covers were last shown, written in batches (scrolling shows many).
+const touched = new Set();
+let touchTimer = null;
+
+async function flushTouches() {
+  touchTimer = null;
+  const list = [...touched];
+  touched.clear();
+  const now = Date.now();
+  try {
+    await transact(['coverInfo'], 'readwrite', async ({ coverInfo }) => {
+      for (const hash of list) {
+        const info = await promisify(coverInfo.get(hash));
+        if (info) await promisify(coverInfo.put({ ...info, usedAt: now }));
+      }
+    });
+  } catch (err) {
+    console.error('Could not note which covers were shown:', err);
+  }
+}
+
+/** Note that a cover was just shown, so it's among the last to be dropped. */
+export function touchCover(hash) {
+  if (!isCoverHash(hash)) return;
+  touched.add(hash);
+  if (!touchTimer) touchTimer = setTimeout(flushTouches, 3000);
+}
+
+/**
+ * Drop the covers shown least recently until the ones on this device take at
+ * most `maxBytes`. Pending covers and those in `keep` (on screen) are never
+ * dropped. Entries keep their coverRef, so a dropped cover loads from the
+ * computer again when it's shown. Returns { count, bytes }.
+ */
+export async function evictCovers(maxBytes, { keep = [] } = {}) {
+  const protect = new Set(keep);
+  const removed = await transact(['covers', 'coverInfo'], 'readwrite', async ({ covers, coverInfo }) => {
+    const all = await promisify(coverInfo.getAll());
+    let total = all.reduce((n, i) => n + (i.size || 0), 0);
+    const out = [];
+    if (total <= maxBytes) return out;
+    const candidates = all.filter((i) => !i.pending && !protect.has(i.hash)).sort((a, b) => a.usedAt - b.usedAt);
+    for (const info of candidates) {
+      if (total <= maxBytes) break;
+      await promisify(covers.delete(info.hash));
+      await promisify(coverInfo.delete(info.hash));
+      total -= info.size || 0;
+      out.push(info);
+    }
+    return out;
+  });
+  if (removed.length) notify('covers');
+  return { count: removed.length, bytes: removed.reduce((n, i) => n + (i.size || 0), 0) };
+}
+
 /** Delete covers no entry uses any more (replaced or deleted). Returns { count, bytes }. */
 export async function pruneCovers() {
-  const removed = await transact(['items', 'covers'], 'readwrite', async (stores) => {
+  const removed = await transact(['items', 'covers', 'coverInfo'], 'readwrite', async (stores) => {
     const { refs, keys } = await coverRefsAndKeys(stores);
     const unused = [...keys].filter((h) => !refs.has(h));
     const records = await Promise.all(unused.map((h) => promisify(stores.covers.get(h))));
-    await Promise.all(unused.map((h) => promisify(stores.covers.delete(h))));
+    await Promise.all(unused.flatMap((h) => [promisify(stores.covers.delete(h)), promisify(stores.coverInfo.delete(h))]));
     return records.filter(Boolean);
   });
   if (removed.length) notify('covers');
   return { count: removed.length, bytes: removed.reduce((n, c) => n + (c.blob?.size || 0), 0) };
 }
 
-/** Roughly how much space each kind of data takes, with how many there are. */
+/**
+ * Roughly how much space each kind of data takes on this device, with how
+ * many there are. covers.inLibrary: how many custom covers the entries use,
+ * whether or not this device holds them.
+ */
 export async function getStorageBreakdown() {
-  // Covers are counted from their Blob sizes; the images themselves aren't read.
-  const [items, history, covers] = await transact(['items', 'history', 'covers'], 'readonly', (s) =>
-    Promise.all([promisify(s.items.getAll()), promisify(s.history.getAll()), promisify(s.covers.getAll())])
+  const [items, history, covers] = await transact(['items', 'history', 'coverInfo'], 'readonly', (s) =>
+    Promise.all([promisify(s.items.getAll()), promisify(s.history.getAll()), promisify(s.coverInfo.getAll())])
   );
   const size = (list, of) => list.reduce((n, r) => n + of(r), 0);
   const json = (r) => JSON.stringify(r).length;
+  const inLibrary = new Set(items.filter(alive).map((i) => i.coverRef).filter(isCoverHash)).size;
   return {
-    covers: { count: covers.length, bytes: size(covers, (c) => c.blob?.size || 0) },
+    covers: { count: covers.length, bytes: size(covers, (c) => c.size || 0), inLibrary },
     items: { count: items.filter(alive).length, bytes: size(items, json) },
     history: { count: history.filter(alive).length, bytes: size(history, json) },
   };
@@ -351,10 +481,10 @@ export async function getAllItems() {
   return items.filter(alive);
 }
 
-const writeItem = async (stores, item) => promisify(stores.items.put(stamp(await dehydrate(item, stores.covers))));
+const writeItem = async (stores, item) => promisify(stores.items.put(stamp(await dehydrate(item, stores))));
 
 export async function putItem(item) {
-  await transact(['items', 'covers'], 'readwrite', (stores) => writeItem(stores, item));
+  await transact(['items', 'covers', 'coverInfo'], 'readwrite', (stores) => writeItem(stores, item));
   notify('items');
 }
 
@@ -364,7 +494,7 @@ export async function putItems(list) {
 
 /** Write entries and history records together: all of them, or none on failure. */
 export async function putItemsAndHistory(itemList, historyList = []) {
-  await transact(['items', 'covers', 'history'], 'readwrite', (stores) =>
+  await transact(['items', 'covers', 'coverInfo', 'history'], 'readwrite', (stores) =>
     Promise.all([
       ...itemList.map((i) => writeItem(stores, i)),
       ...historyList.map((h) => promisify(stores.history.put(stamp(h)))),
@@ -455,7 +585,7 @@ const validId = (id) => (typeof id === 'string' && id.length > 0 && id.length <=
  */
 export async function applyRemoteChanges(changes, { from } = {}) {
   const now = new Date().toISOString();
-  const applied = await transact([...SYNC_STORES, 'covers'], 'readwrite', async (stores) => {
+  const applied = await transact([...SYNC_STORES, 'covers', 'coverInfo'], 'readwrite', async (stores) => {
     const counts = {};
     for (const name of SYNC_STORES) {
       counts[name] = 0;
@@ -466,7 +596,7 @@ export async function applyRemoteChanges(changes, { from } = {}) {
         // A peer's records already carry coverRefs (kept as they are, even if
         // the image hasn't arrived yet); an inline cover is moved out like ours.
         const inlineCover = name === 'items' && typeof incoming.coverUrl === 'string' && incoming.coverUrl.startsWith('data:');
-        const candidate = inlineCover ? await dehydrate(forPeer(incoming), stores.covers) : forPeer(incoming);
+        const candidate = inlineCover ? await dehydrate(forPeer(incoming), stores) : forPeer(incoming);
         const local = await promisify(stores[name].get(incoming.id));
         if (incomingWins(local, candidate)) {
           const record = { ...candidate, changedAt: now };

@@ -88,9 +88,9 @@ function HostPanel({ confirm }) {
   };
 
   const reset = () =>
-    confirm('Make a new pairing code? Phones paired with the old code will need to scan again.', async () => {
+    confirm('Phones paired with the current code will need to scan again.', async () => {
       setStatus(await desktopHost.resetPairing());
-    }, 'New Pairing Code');
+    }, 'Make a new pairing code?', 'New code', { tone: 'warning' });
 
   const copy = async () => {
     try {

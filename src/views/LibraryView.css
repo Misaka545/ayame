@@ -1,6 +1,12 @@
 /* ===== LIBRARY ===== */
+/* The list ends a grid gap above the window's edge, not the app's usual
+   bottom padding. */
+.app:has(.library-view) {
+  padding-bottom: 0;
+}
+
 .library-view {
-  padding-bottom: 3rem;
+  padding-bottom: 1.5rem;
   font-family: var(--font-display);
 }
 
@@ -15,8 +21,10 @@
   display: flex;
   align-items: center;
   gap: 0.65rem;
-  padding-top: 2.5rem;
-  padding-bottom: 0.9rem;
+  /* 26px above the title; with the toolbar's 0.75rem (12px) top padding,
+     the same 26px under it. */
+  padding-top: 1.625rem;
+  padding-bottom: 0.875rem;
 }
 
 /* ---- toolbar: fixed height, sticks under the title bar ---- */
@@ -583,7 +591,7 @@
 @media (max-width: 768px) {
   .library-header.content-container {
     padding-top: 1rem;
-    padding-bottom: 0.5rem;
+    padding-bottom: 0.25rem;
   }
 
   .library-toolbar {
@@ -607,7 +615,8 @@
   }
 
   .library-view {
-    padding-bottom: calc(80px + env(safe-area-inset-bottom));
+    /* clears the bottom tab bar (65px), plus the gap */
+    padding-bottom: calc(65px + 1rem + max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)));
   }
 }
 

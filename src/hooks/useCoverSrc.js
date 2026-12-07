@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
-import { getCoverBlob, subscribe } from '../lib/db';
+import { getCoverBlob, subscribe, touchCover } from '../lib/db';
+import { holdCover, releaseCover, requestCover } from '../lib/coverCache';
 import { isCoverHash } from '../lib/sha256';
 
 // Custom covers are shown through object URLs of their stored Blobs. Each
 // is loaded when a card or carousel needs it, shared by everything showing
 // the same cover, and released a little after the last one lets go (so
-// scrolling back and forth doesn't reload it every time).
+// scrolling back and forth doesn't reload it every time). A cover this
+// device doesn't hold is asked for from the computer (coverCache.js), and a
+// cover in use here is never dropped to make room.
 const RELEASE_AFTER_MS = 20_000;
 const loaded = new Map(); // hash -> { url, users, pending, timer }
 
@@ -14,16 +17,22 @@ function acquire(hash) {
   if (!entry) {
     entry = { url: null, users: 0, pending: null, timer: null };
     loaded.set(hash, entry);
+    holdCover(hash);
   }
   entry.users += 1;
   clearTimeout(entry.timer);
+  touchCover(hash);
   if (entry.url) return Promise.resolve(entry.url);
   if (!entry.pending) {
     entry.pending = getCoverBlob(hash)
       .then((blob) => {
         entry.pending = null;
+        if (!blob) {
+          requestCover(hash);
+          return null;
+        }
         // Let go of in the meantime: don't leave an object URL behind.
-        if (!blob || loaded.get(hash) !== entry || entry.users <= 0) return null;
+        if (loaded.get(hash) !== entry || entry.users <= 0) return null;
         entry.url = URL.createObjectURL(blob);
         return entry.url;
       })
@@ -45,6 +54,7 @@ function release(hash) {
     if (entry.users > 0) return;
     if (entry.url) URL.revokeObjectURL(entry.url);
     loaded.delete(hash);
+    releaseCover(hash);
   }, RELEASE_AFTER_MS);
 }
 

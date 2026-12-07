@@ -46,6 +46,8 @@ Only the AniList features use the internet: search sends the title you type, the
 - **What syncs:** entries, progress history, custom covers and deletions, both ways. When the same entry changed on both sides, the most recent change wins. Syncs are refused while the two devices' clocks are more than 5 minutes apart.
 - **Privacy:** data stays inside your network (port 47821). The pairing code is never sent: both devices turn it into a key, and every message is encrypted with it (AES-256-GCM), so others on the same Wi-Fi can neither read your library nor take over the pairing. *Make a new pairing code* revokes every earlier pairing.
 - **Covers** are sent only to a device that doesn't have them yet, so everyday syncs stay small.
+- **Each device has its own space for covers.** The computer keeps every custom cover. A phone keeps as many as fit in its free space (or up to a size you pick in Settings → Storage → Space for covers), the covers of your newest and most recently viewed entries first. Any other cover loads from the computer when it's shown, so a small phone can still sync a large library. Covers made on a phone stay on it until the computer has them.
+- **Google Drive (optional):** connect Drive on the computer (Settings → Google Drive) and it keeps an encrypted copy of every custom cover in a hidden Ayame folder of your own Drive. Phones that synced with the computer can connect too, and then load covers from Drive when the computer can't be reached (on Wi-Fi, or on mobile data if you allow it). Ayame can only see its own hidden folder, never your other files. Builds need the OAuth client IDs in `.env.local` (`VITE_GOOGLE_DESKTOP_CLIENT_ID`, `VITE_GOOGLE_DESKTOP_CLIENT_SECRET`, `VITE_GOOGLE_ANDROID_CLIENT_ID`); the Android client is tied to the signing key's SHA-1.
 - Both devices need this version of Ayame (sync protocol 2); an older one is told to update. A browser can sync only from a secure page (the app, `localhost` or HTTPS), since encryption needs WebCrypto.
 - Windows asks once whether Ayame may use private networks. Allow it, or phones can't reach the computer.
 
@@ -120,6 +122,10 @@ src/
     useLayout.js          Breakpoints and the collapsible sidebar
   lib/
     db.js                 IndexedDB storage (items, history, covers as Blobs by hash)
+    coverLimit.js         How much space covers may use on this device
+    coverCache.js         Loading covers a phone doesn't hold (computer, then Drive)
+    coverArchive.js       Encrypted cover copies in Google Drive
+    drive.js, googleAuth.js  Drive API calls and Google sign-in
     coverData.js          Cover Blob <-> data: URL conversion and hashing
     items.js              Entry validation, timestamps, filtering, sorting
     history.js            History merging, streaks, relative times
@@ -139,7 +145,7 @@ src/
     QrScanner.jsx         In-app camera view for the pairing code
     SyncPanel.jsx         Devices & Sync settings
     ...                   Cards, forms, filters, toasts, navigation, icons
-  utils/imageCompressor.js  Client-side cover compression
+  utils/coverImage.js   Checks a chosen cover image (kept full size)
 desktop/                  Wails app: window, LAN sync server and its tests (Go)
 android/                  Capacitor Android project
 public/                   Service worker, PWA manifest and icons
