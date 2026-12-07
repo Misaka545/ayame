@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getPairedHost, syncWithPairedHost } from '../lib/sync';
 import { httpTransport, initDesktopSync, isDesktopApp } from '../lib/platform';
+import { enforceCoverLimit, retryCoverRequests } from '../lib/coverCache';
 
 const AUTO_SYNC_GAP_MS = 60_000;
 
@@ -29,6 +30,8 @@ export function useSync({ showToast }) {
     setState((s) => ({ ...s, running: true, error: null }));
     try {
       const result = await syncWithPairedHost(httpTransport);
+      retryCoverRequests();
+      enforceCoverLimit().catch((err) => console.error('Could not apply the cover limit:', err));
       setState({ running: false, lastSyncAt: new Date().toISOString(), lastResult: result, error: null });
       if (!silent) showToast({ message: `Synced with ${result.peer.name || 'your computer'} · ↑${result.sent} ↓${result.received}` });
     } catch (err) {

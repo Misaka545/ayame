@@ -1,6 +1,8 @@
 import * as React from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "../lib/utils";
+import CoverImage from "./CoverImage";
+import { hasCover } from "../hooks/useCoverSrc";
 
 /**
  * Helper to wrap indices (e.g., -1 becomes length-1)
@@ -141,13 +143,7 @@ export function FocusRail({
             transition={{ duration: 0.8, ease: "easeOut" }}
             className="absolute inset-0"
           >
-            {activeItem.imageSrc && (
-              <img
-                src={activeItem.imageSrc}
-                alt=""
-                className="h-full w-full object-cover blur-3xl saturate-200"
-              />
-            )}
+            <CoverImage item={activeItem.cover} className="h-full w-full object-cover blur-3xl saturate-200" />
             {/* Fade the blurred cover into the page background (follows light/dark theme) */}
             <div className="absolute inset-0" style={{ background: "linear-gradient(to top, var(--bg-main), color-mix(in srgb, var(--bg-main) 60%, transparent), transparent)" }} />
             <div className="absolute inset-0" style={{ background: "linear-gradient(to bottom, var(--bg-main), color-mix(in srgb, var(--bg-main) 60%, transparent), transparent)" }} />
@@ -236,9 +232,9 @@ export function FocusRail({
                   if (offset !== 0) setActive((p) => p + offset);
                 }}
               >
-                {item.imageSrc ? (
-                  <img
-                    src={item.imageSrc}
+                {hasCover(item.cover) ? (
+                  <CoverImage
+                    item={item.cover}
                     alt={item.title}
                     className="block h-full w-full rounded-2xl object-cover pointer-events-none"
                   />

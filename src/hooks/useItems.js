@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  getAllItems, putItem, putItems, deleteItem as dbDeleteItem,
+  getAllItems, putCovers, putItem, putItemsAndHistory, deleteItem as dbDeleteItem,
   getHistoryForItem, putHistory, deleteHistory, subscribe,
 } from '../lib/db';
 import { prepareItemForSave } from '../lib/items';
@@ -8,6 +8,14 @@ import { latestRecord, planProgressRecord } from '../lib/history';
 
 const EMPTY = [];
 
+// Write the history record for a progress change (no toast: -/+ is
+// instantly reversible by pressing the other button).
+async function logProgress(prev, next) {
+  const last = latestRecord(await getHistoryForItem(next.id));
+  const plan = planProgressRecord(prev, next, last);
+  if (plan?.put) await putHistory(plan.put);
+  else if (plan?.remove != null) await deleteHistory(plan.remove);
+}
 
 /**
  * The local library (IndexedDB) plus write helpers.
@@ -15,7 +23,7 @@ const EMPTY = [];
  * - Progress changes are logged to history (rapid clicks merge into one record).
  * - Deletes can be undone from a toast.
  */
-export function useItems({ alert, toast }) {
+export function useItems({ alert, showToast }) {
   const [state, setState] = useState({ items: EMPTY, loaded: false });
   const itemsRef = useRef(EMPTY);
   const queue = useRef(Promise.resolve());
@@ -37,7 +45,7 @@ export function useItems({ alert, toast }) {
       },
       (err) => {
         console.error('Failed to load library:', err);
-        alert('Could not open the local database. Your browser may be blocking storage for this site.', 'Storage Error');
+        alert('Your browser may be blocking storage for this site.', 'Couldn’t open your library', { tone: 'error' });
         setState((s) => ({ ...s, loaded: true }));
       }
     );
@@ -57,7 +65,7 @@ export function useItems({ alert, toast }) {
     queue.current = run
       .catch((err) => {
         console.error(err);
-        if (errorMessage) alert(errorMessage, 'Save Error');
+        if (errorMessage) alert(errorMessage, 'Couldn’t save', { tone: 'error' });
       })
       .finally(() => {
         pending.current -= 1;
@@ -66,26 +74,19 @@ export function useItems({ alert, toast }) {
     return run;
   }, [alert, load]);
 
-  const replaceLocal = (item) =>
-    setItems((list) => (list.some((i) => i.id === item.id) ? list.map((i) => (i.id === item.id ? item : i)) : [...list, item]));
-  const removeLocal = (id) => setItems((list) => list.filter((i) => i.id !== id));
+  // Handlers are stable (useCallback) so memoized cards skip re-rendering
+  // when another entry changes.
+  const replaceLocal = useCallback((item) =>
+    setItems((list) => (list.some((i) => i.id === item.id) ? list.map((i) => (i.id === item.id ? item : i)) : [...list, item])), [setItems]);
+  const removeLocal = useCallback((id) => setItems((list) => list.filter((i) => i.id !== id)), [setItems]);
 
-  // Write the history record for a progress change (no toast: -/+ is
-  // instantly reversible by pressing the other button).
-  const logProgress = async (prev, next) => {
-    const last = latestRecord(await getHistoryForItem(next.id));
-    const plan = planProgressRecord(prev, next, last);
-    if (plan?.put) await putHistory(plan.put);
-    else if (plan?.remove != null) await deleteHistory(plan.remove);
-  };
-
-  const addItem = (newItem) => {
+  const addItem = useCallback((newItem) => {
     const item = prepareItemForSave(newItem, null);
     replaceLocal(item);
     return enqueue(() => putItem(item), 'Could not save this entry.');
-  };
+  }, [enqueue, replaceLocal]);
 
-  const updateItem = (updated) => {
+  const updateItem = useCallback((updated) => {
     const prev = itemsRef.current.find((i) => i.id === updated.id) || null;
     const next = prepareItemForSave(updated, prev);
     replaceLocal(next);
@@ -94,14 +95,14 @@ export function useItems({ alert, toast }) {
       await putItem(next);
       if (progressChanged) await logProgress(prev, next);
     }, 'Could not save your changes.');
-  };
+  }, [enqueue, replaceLocal]);
 
-  const deleteItem = (id) => {
+  const deleteItem = useCallback((id) => {
     const prev = itemsRef.current.find((i) => i.id === id);
     if (!prev) return;
     removeLocal(id);
     enqueue(() => dbDeleteItem(id), 'Could not delete this entry.');
-    toast.show({
+    showToast({
       message: `Removed “${prev.title}”`,
       actionLabel: 'Undo',
       duration: 6000,
@@ -110,10 +111,20 @@ export function useItems({ alert, toast }) {
         enqueue(() => putItem(prev), 'Could not restore this entry.');
       },
     });
-  };
+  }, [enqueue, replaceLocal, removeLocal, showToast]);
 
-  // Writes already-sanitized entries; rejects so the caller can report failure.
-  const importItems = (validItems) => enqueue(() => putItems(validItems));
+  // Writes already-sanitized entries (and, from a backup, their history) in
+  // one go; rejects so the caller can report failure.
+  const importItems = useCallback(
+    (validItems, historyRecords = [], covers = []) =>
+      enqueue(async () => {
+        // Covers first, so entries never point at one that failed to save.
+        // The computer may not have these yet, so they stay on this device.
+        if (covers.length) await putCovers(covers, { pending: true });
+        await putItemsAndHistory(validItems, historyRecords);
+      }),
+    [enqueue]
+  );
 
   return {
     items: state.items,

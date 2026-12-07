@@ -5,6 +5,8 @@ import '@blossom-carousel/react/style.css';
 import { Shuffle } from 'lucide-react';
 import { progressInfo } from '../lib/items';
 import './MobileDiscover.css';
+import CoverImage from './CoverImage';
+import { hasCover, useCoverSrc } from '../hooks/useCoverSrc';
 
 const AUTOPLAY_MS = 4500;
 const AUTOPLAY_IDLE_MS = 6000;
@@ -136,6 +138,8 @@ export default function MobileDiscover({ items, onOpen, onShuffle }) {
     else carousel.current?.goTo(i);
   };
 
+  const backdropSrc = useCoverSrc(backdropItem);
+
   const slides = Array.from({ length: copies }, (_, copy) =>
     items.map((item, j) => ({ item, index: copy * count + j })),
   ).flat();
@@ -145,10 +149,10 @@ export default function MobileDiscover({ items, onOpen, onShuffle }) {
       {/* Soft wash of the current cover behind everything */}
       <div className="mdisc-backdrop" aria-hidden="true">
         <AnimatePresence initial={false}>
-          {backdropItem?.coverUrl && (
+          {backdropSrc && (
             <motion.img
               key={backdropItem.id}
-              src={backdropItem.coverUrl}
+              src={backdropSrc}
               alt=""
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -177,8 +181,8 @@ export default function MobileDiscover({ items, onOpen, onShuffle }) {
                 tabIndex={i === current ? 0 : -1}
                 aria-label={i === current ? `Open ${item.title}` : `Show ${item.title}`}
               >
-                {item.coverUrl ? (
-                  <img src={item.coverUrl} alt="" draggable={false} />
+                {hasCover(item) ? (
+                  <CoverImage item={item} draggable={false} />
                 ) : (
                   <span className="mdisc-cover-empty">{item.title.charAt(0)}</span>
                 )}

@@ -8,17 +8,28 @@ import '@fontsource-variable/plus-jakarta-sans'
 import './index.css'
 import App from './App.jsx'
 import { Capacitor } from '@capacitor/core'
+import { playOpeningScene } from './lib/openingScene'
 
 // The desktop app (Wails) draws its own title bar; CSS reserves room for it.
 if (window.go) document.documentElement.classList.add('desktop-app')
 // The Android app draws under the status bar; CSS keeps content below it.
 if (Capacitor.isNativePlatform()) document.documentElement.classList.add('native-app')
 
-createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+const start = () =>
+  createRoot(document.getElementById('root')).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+
+// The phone app opens with a short scene that carries on from the launch
+// screen; the app starts underneath once the scene is on screen. (In
+// development, add ?opening to the address to see it.)
+if (Capacitor.isNativePlatform() || (import.meta.env.DEV && new URLSearchParams(location.search).has('opening'))) {
+  playOpeningScene().then(start)
+} else {
+  start()
+}
 
 // PWA Service Worker Registration (production only, so the dev server is never served stale modules)
 // (Skipped in the desktop and Android apps, which ship their files.)

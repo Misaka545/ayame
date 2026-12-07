@@ -2,7 +2,6 @@ package main
 
 import (
 	"crypto/rand"
-	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -20,6 +19,9 @@ import (
 )
 
 const (
+	// syncProtocol 2: bodies are encrypted with a key derived from the
+	// pairing token (synccrypto.go), and the token is never sent.
+	syncProtocol    = 2
 	defaultSyncPort = 47821
 	maxSyncBody     = 256 << 20 // covers are stored inline, so allow large payloads
 	syncTimeout     = 2 * time.Minute
@@ -53,10 +55,11 @@ type SyncHost struct {
 	emit     func(id, body string)
 	pending  sync.Map   // request id -> chan string
 	syncLock sync.Mutex // one sync at a time keeps merges simple
+	maxBody  int64      // request size limit (maxSyncBody; smaller in tests)
 }
 
 func NewSyncHost(cfgPath string, emit func(id, body string)) *SyncHost {
-	h := &SyncHost{cfgPath: cfgPath, emit: emit}
+	h := &SyncHost{cfgPath: cfgPath, emit: emit, maxBody: maxSyncBody}
 	h.loadConfig()
 	return h
 }
@@ -130,7 +133,9 @@ func (h *SyncHost) Start() (HostStatus, error) {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			h.mu.Lock()
 			h.lastErr = err.Error()
-			h.server = nil
+			if h.server == srv { // a Stop/Start may already have replaced it
+				h.server = nil
+			}
 			h.mu.Unlock()
 		}
 	}()
@@ -183,7 +188,7 @@ func (h *SyncHost) Respond(id string, response string) {
 }
 
 func (h *SyncHost) handlePing(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, `{"app":"ayame","protocol":1}`)
+	writeJSON(w, http.StatusOK, fmt.Sprintf(`{"app":"ayame","protocol":%d}`, syncProtocol))
 }
 
 func (h *SyncHost) handleSync(w http.ResponseWriter, r *http.Request) {
@@ -191,19 +196,32 @@ func (h *SyncHost) handleSync(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, `{"error":"POST only"}`)
 		return
 	}
+	// Version 1 phones send the pairing code in the clear. Turn them away
+	// with a reason instead of a confusing "invalid code".
+	if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+		writeJSON(w, http.StatusUpgradeRequired, `{"error":"Update Ayame on this phone to keep syncing with this computer."}`)
+		return
+	}
 	h.mu.Lock()
 	token := h.cfg.Token
 	h.mu.Unlock()
-	given := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if subtle.ConstantTimeCompare([]byte(given), []byte(token)) != 1 {
-		time.Sleep(500 * time.Millisecond) // slow down guessing
-		writeJSON(w, http.StatusUnauthorized, `{"error":"This pairing code is no longer valid. Scan the code on your computer again."}`)
+
+	sealed, err := io.ReadAll(http.MaxBytesReader(w, r.Body, h.maxBody))
+	if err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeJSON(w, http.StatusRequestEntityTooLarge, `{"error":"Too much to sync at once. Try removing some large custom covers."}`)
+			return
+		}
+		writeJSON(w, http.StatusBadRequest, `{"error":"Could not read the request."}`)
 		return
 	}
 
-	body, err := io.ReadAll(io.LimitReader(r.Body, maxSyncBody))
+	// Only someone with the pairing code can produce a message that decrypts.
+	body, err := openEnvelope(token, sealed, aadRequest)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, `{"error":"Could not read the request."}`)
+		time.Sleep(500 * time.Millisecond) // slow down guessing
+		writeJSON(w, http.StatusUnauthorized, `{"error":"This pairing code is no longer valid. Scan the code on your computer again."}`)
 		return
 	}
 
@@ -216,10 +234,17 @@ func (h *SyncHost) handleSync(w http.ResponseWriter, r *http.Request) {
 	defer h.pending.Delete(id)
 	h.emit(id, string(body))
 
+	timer := time.NewTimer(syncTimeout)
+	defer timer.Stop()
 	select {
 	case resp := <-ch:
-		writeJSON(w, http.StatusOK, resp)
-	case <-time.After(syncTimeout):
+		out, err := sealEnvelope(token, []byte(resp), aadResponse)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, `{"error":"Sync failed on the computer."}`)
+			return
+		}
+		writeJSON(w, http.StatusOK, string(out))
+	case <-timer.C:
 		writeJSON(w, http.StatusGatewayTimeout, `{"error":"Ayame on the computer did not answer in time. Make sure it is open."}`)
 	case <-r.Context().Done():
 	}
@@ -241,7 +266,7 @@ func writeJSON(w http.ResponseWriter, status int, body string) {
 func withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Private-Network", "true")
 		if r.Method == http.MethodOptions {

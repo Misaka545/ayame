@@ -19,8 +19,8 @@ self.addEventListener('activate', (event) => {
 });
 
 // Fetch: Network-first strategy for same-origin assets only.
-// Cross-origin traffic (Firestore, Google auth, avatars) is left to the browser:
-// Firestore has its own offline cache, and caching its streaming requests wastes storage.
+// Cross-origin traffic (AniList API, cover images) is left to the browser and
+// its own HTTP cache.
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;

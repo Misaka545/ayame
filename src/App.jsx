@@ -15,7 +15,9 @@ import { useSync } from './hooks/useSync';
 import { useTheme } from './hooks/useTheme';
 import { useIsMobile, useSidebarCollapsed } from './hooks/useLayout';
 import { isDesktopApp } from './lib/platform';
-import { requestPersistentStorage } from './lib/db';
+import { pruneCovers, reconcileCoverInfo, requestPersistentStorage } from './lib/db';
+import { enforceCoverLimit } from './lib/coverCache';
+import { startArchiveWatcher } from './lib/coverArchive';
 import { DEFAULT_LIBRARY_VIEW } from './lib/items';
 import { collectTags, normalizeTags } from './lib/tags';
 import { initSmoothScroll, destroySmoothScroll, scrollToTop, setScrollPausedByView } from './lib/smoothScroll';
@@ -48,7 +50,7 @@ function loadLibraryView() {
 export default function App() {
   const { config: confirmConfig, confirm, alert } = useConfirm();
   const toast = useToasts();
-  const { items, loading, addItem, updateItem, deleteItem, importItems } = useItems({ alert, toast });
+  const { items, loading, addItem, updateItem, deleteItem, importItems } = useItems({ alert, showToast: toast.show });
   const history = useHistory();
   const { syncState, syncNow } = useSync({ showToast: toast.show });
   const { theme, setTheme } = useTheme();
@@ -73,8 +75,16 @@ export default function App() {
   const tagSuggestions = useMemo(() => collectTags(items).map((t) => t.tag), [items]);
 
   // Data only lives on this device, so ask the browser not to evict it.
+  // Also drop custom covers no entry uses any more (replaced or deleted), and
+  // keep this device's covers within its space limit.
   useEffect(() => {
     requestPersistentStorage();
+    reconcileCoverInfo()
+      .then(pruneCovers)
+      .then(enforceCoverLimit)
+      .catch((err) => console.error('Could not tidy up covers:', err));
+    // Keeps the Google Drive cover archive up to date, when it's connected.
+    return startArchiveWatcher();
   }, []);
 
   // Lenis smooth scrolling for the whole app (skipped for reduced-motion users)
@@ -168,6 +178,7 @@ export default function App() {
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
         onAdd={addItem}
+        alert={alert}
         prefillData={null}
         tagSuggestions={tagSuggestions}
       />

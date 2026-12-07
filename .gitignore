@@ -45,6 +45,7 @@ pnpm-debug.log*
 # Desktop (Wails) build output
 desktop/frontend/
 desktop/build/bin/
+desktop/build/windows/installer/tmp/
 
 # Wails frontend-install cache
 package.json.md5

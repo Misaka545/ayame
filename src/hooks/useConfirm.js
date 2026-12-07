@@ -8,15 +8,18 @@ const CLOSED = {
   onCancel: null,
   confirmText: 'OK',
   cancelText: 'Cancel',
+  tone: 'info',
 };
 
-// State + helpers for the shared <ConfirmModal> (confirm dialogs and alerts).
+// State + helpers for the shared <ConfirmModal> (decisions and alerts).
+// confirm(message, onConfirm, title, actionLabel, { tone })
+// alert(message, title, { tone })   tone: info | success | error | warning | danger
 export function useConfirm() {
   const [config, setConfig] = useState(CLOSED);
 
   const close = useCallback(() => setConfig((prev) => ({ ...prev, isOpen: false })), []);
 
-  const confirm = useCallback((message, onConfirm, title = 'Confirm', confirmText = 'OK') => {
+  const confirm = useCallback((message, onConfirm, title = 'Confirm', confirmText = 'OK', { tone = 'info' } = {}) => {
     setConfig({
       isOpen: true,
       title,
@@ -28,10 +31,11 @@ export function useConfirm() {
       onCancel: close,
       confirmText,
       cancelText: 'Cancel',
+      tone,
     });
   }, [close]);
 
-  const alert = useCallback((message, title = 'Notice') => {
+  const alert = useCallback((message, title = 'Notice', { tone = 'info' } = {}) => {
     setConfig({
       isOpen: true,
       title,
@@ -40,6 +44,7 @@ export function useConfirm() {
       onCancel: null,
       confirmText: 'OK',
       cancelText: null,
+      tone,
     });
   }, [close]);
 

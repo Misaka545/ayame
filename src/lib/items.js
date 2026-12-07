@@ -76,11 +76,21 @@ function toPositiveInt(value) {
 
 // Validate and normalise one imported entry; returns null if unusable.
 export function sanitizeImportedItem(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   if (typeof raw.title !== 'string' || !raw.title.trim()) return null;
+  // A backup is a snapshot of entries, not sync state: a stray deletedAt would
+  // import the entry as already deleted, and the rest belong to this device.
+  const { deletedAt: _d, changedAt: _c, receivedFrom: _f, ...fields } = raw;
+  raw = fields;
 
-  let id = raw.id ?? Date.now() + Math.floor(Math.random() * 1e6);
-  if (String(id).includes('/')) id = Date.now() + Math.floor(Math.random() * 1e6);
+  // Ids are creation timestamps ("Recently Added" sorts by them); keep a
+  // backup's own ids so re-importing replaces instead of duplicating.
+  // Older backups may carry string ids, which are kept as they are.
+  let id = typeof raw.id === 'string' && /^\d{1,15}$/.test(raw.id) ? Number(raw.id) : raw.id;
+  const usable =
+    (Number.isSafeInteger(id) && id > 0) ||
+    (typeof id === 'string' && id.length > 0 && id.length <= 200 && !id.includes('/'));
+  if (!usable) id = Date.now() + Math.floor(Math.random() * 1e6);
 
   const total = toPositiveInt(raw.total);
   let current = parseInt(raw.current, 10);
@@ -149,9 +159,14 @@ export function countByFilter(items) {
   return counts;
 }
 
+// Creation order: ids are creation timestamps, except entries restored from
+// old backups with string ids, which fall back to createdAt.
+const addedAt = (item) =>
+  typeof item.id === 'number' ? item.id : Date.parse(item.createdAt || item.updatedAt || '') || 0;
+
 const SORTERS = {
-  newest: (a, b) => b.id - a.id,
-  oldest: (a, b) => a.id - b.id,
+  newest: (a, b) => addedAt(b) - addedAt(a),
+  oldest: (a, b) => addedAt(a) - addedAt(b),
   updated: (a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''),
   title: (a, b) => (a.title || '').localeCompare(b.title || ''),
   progress: (a, b) => {
@@ -163,7 +178,8 @@ const SORTERS = {
   rating: (a, b) => (b.rating || 0) - (a.rating || 0),
 };
 
-export function filterAndSortItems(items, { statuses = [], types = [], tags = [], search = '', sortBy }) {
+/** Entries matching the filters and search, in library order. */
+export function filterItems(items, { statuses = [], types = [], tags = [], search = '' }) {
   let result = items;
 
   if (statuses.length) result = result.filter((i) => statuses.includes(i.status));
@@ -181,7 +197,12 @@ export function filterAndSortItems(items, { statuses = [], types = [], tags = []
     );
   }
 
-  return [...result].sort(SORTERS[sortBy] || SORTERS.newest);
+  return result;
+}
+
+export function filterAndSortItems(items, view) {
+  const result = filterItems(items, view);
+  return [...result].sort(SORTERS[view.sortBy] || SORTERS.newest);
 }
 
 // Deterministic hash so a recommendation set stays stable between renders

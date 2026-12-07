@@ -17,7 +17,7 @@ export default function DashboardView({ items, loading, onAdd, onOpenItem }) {
     () => picks.map((rec) => ({
       id: rec.id,
       title: rec.title,
-      imageSrc: rec.coverUrl || '',
+      cover: { coverUrl: rec.coverUrl || '', coverRef: rec.coverRef },
       meta: rec.type,
     })),
     [picks]
