@@ -86,8 +86,15 @@ const StepGlyph = ({ plus = false }) => (
 function ProgressTag({ info }) {
   if (info.total) return <span className="progress-pct">{Math.round(info.pct)}%</span>;
   if (info.released) {
+    // A check rather than words: the count beside it needs the room
     return info.caughtUp
-      ? <span className="progress-tag">Caught up</span>
+      ? (
+        <span className="progress-tag progress-caught-up" title="Caught up" role="img" aria-label="Caught up">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M2 5.2 4.1 7.3 8 2.9" />
+          </svg>
+        </span>
+      )
       : <span className="progress-pct">{info.behind} new</span>;
   }
   if (info.ongoing) return <span className="progress-tag">Ongoing</span>;
