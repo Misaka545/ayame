@@ -10,6 +10,7 @@ An offline tracker for anime, manga, movies and books. Your library lives on you
 - Entries complete themselves when progress reaches the total
 - Progress history for every entry, plus a daily streak
 - Undo for deletes and progress changes
+- Airing anime added from AniList keep their aired-episode count up to date, with optional Android reminders when a new episode of a show you're watching is out
 
 **Browsing**
 - Home: a carousel of random picks from your library, with shuffle. On phones it loops endlessly, plays by itself and pauses when you touch it
@@ -21,11 +22,13 @@ An offline tracker for anime, manga, movies and books. Your library lives on you
 - Stored in IndexedDB on the device; works fully offline
 - Export and restore the whole library as a JSON file
 - Import from MyAnimeList (XML export, `.xml` or `.xml.gz`) or AniList (public list by username), with a preview and duplicate handling
+- Optional daily encrypted backup of the library to your own Google Drive from the computer, restorable on any device with the recovery key
 
 **Apps and sync**
 - Windows app (Wails, about 13 MB) with a built-in sync server for the local network
 - Android app (Capacitor) that pairs with the computer by scanning a QR code in the app's own camera view
 - Two-way sync of entries, history and deletions, inside your network only
+- Android home-screen widget with what you're watching and reading, and +1 buttons
 
 ## Your data
 
@@ -41,7 +44,7 @@ Only the AniList features use the internet: search sends the title you type, the
 
 1. On the computer, open Settings → Devices & Sync and turn on *Phone sync*. A QR code appears.
 2. On the phone, open the same screen and tap *Scan QR code*. Allow the camera the first time. In a browser you can paste the code's text instead.
-3. The phone then syncs whenever the app opens or comes back to the foreground (at most once a minute), and on demand.
+3. The phone then syncs whenever the app opens or comes back to the foreground (at most once a minute), every 5 minutes while it's open, shortly after you change something, and on demand. If the computer's address changed (a new IP from the router), the phone finds it again on the same Wi-Fi.
 
 - **What syncs:** entries, progress history, custom covers and deletions, both ways. When the same entry changed on both sides, the most recent change wins. Syncs are refused while the two devices' clocks are more than 5 minutes apart.
 - **Privacy:** data stays inside your network (port 47821). The pairing code is never sent: both devices turn it into a key, and every message is encrypted with it (AES-256-GCM), so others on the same Wi-Fi can neither read your library nor take over the pairing. *Make a new pairing code* revokes every earlier pairing.
@@ -69,11 +72,14 @@ No environment variables or accounts are needed.
 | `npm run dev` | Web app with hot reload |
 | `npm run build` / `npm run preview` | Production build of the web app, and a local preview of it |
 | `npm run lint` | ESLint |
+| `npm test` | Unit tests (Vitest) |
 | `npm run desktop:dev` | Desktop window with live reload |
 | `npm run desktop:build` | `desktop/build/bin/Ayame.exe` |
 | `npm run android:sync` | Build the web app and copy it into the Android project |
 | `npm run android:build` | Debug APK at `android/app/build/outputs/apk/debug/app-debug.apk` |
+| `npm run android:release` | Signed release APK (see [docs/releasing.md](docs/releasing.md)) |
 | `npm run android:open` | Open the Android project in Android Studio |
+| `npm run screens` | Screenshots of the main screens on an emulator, compared with `screenshots/baseline` |
 
 ### Windows app
 
@@ -96,6 +102,8 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 The app talks to the computer with native HTTP, so plain HTTP inside the home network works. QR codes are read with ML Kit (`@capacitor-mlkit/barcode-scanning`) and drawn with Ayame's own scanner screen, which needs the camera permission.
+
+Releases (version numbers, signing, the CI that builds them, and publishing the Google sign-in) are described in [docs/releasing.md](docs/releasing.md). The privacy policy is [docs/privacy.md](docs/privacy.md).
 
 ## Tech stack
 

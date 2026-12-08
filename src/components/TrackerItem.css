@@ -28,10 +28,10 @@
   position: relative;
   display: flex;
   gap: 14px;
-  height: 156px;
+  height: calc(9.75rem * var(--text-scale, 1)); /* grows with Android's font size (main.jsx) */
   /* Cards far off screen skip rendering; their size stays reserved. */
   content-visibility: auto;
-  contain-intrinsic-size: auto 156px;
+  contain-intrinsic-size: auto calc(9.75rem * var(--text-scale, 1));
   padding: 12px 14px 12px 12px;
   box-sizing: border-box;
   overflow: hidden;
@@ -97,6 +97,7 @@
   min-width: 0;
   min-height: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   row-gap: 5px;
 }
@@ -145,12 +146,29 @@
   overflow-wrap: anywhere;
 }
 
+/* Lines that don't fit whole (after a two-line title) wrap into a second
+   column, which is out of view, so a row is shown fully or not at all. */
 .lib-card-extra {
   min-height: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  row-gap: 5px;
+  column-gap: 100vw;
+}
+
+.lib-card-extra > * {
+  width: 100%;
+}
+
+/* Without this the first line would stay in view even when cut off */
+.lib-card-extra::before {
+  content: '';
+  width: 100%;
+  height: 0;
+  margin-bottom: -5px;
 }
 
 .lib-card-alias {
@@ -158,6 +176,7 @@
   flex-shrink: 0;
   color: var(--text-muted);
   font-size: 0.76rem;
+  line-height: 1.1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -208,14 +227,25 @@
   gap: 6px;
 }
 
+/* One line: the count, and on the right a percentage or badge, which wraps
+   out of view when both don't fit (large text, long counts). */
 .progress-line {
   display: flex;
-  align-items: baseline;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  column-gap: 0.4rem;
+  min-width: 0;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  max-height: calc(1.6em * var(--text-scale, 1)); /* em lengths ignore Android text zoom */
+  overflow: hidden;
 }
 
 .progress-count {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text-muted);
   font-size: 0.76rem;
   font-variant-numeric: tabular-nums;
@@ -237,6 +267,8 @@
   font-size: 0.7rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .progress-track {
@@ -256,6 +288,9 @@
 
 /* "Ongoing" / "Caught up" next to the count */
 .progress-tag {
+  flex-shrink: 0;
+  white-space: nowrap;
+  line-height: 1.5;
   padding: 1px 7px;
   border-radius: var(--radius-pill);
   background: var(--bg-input);
@@ -263,6 +298,14 @@
   font-size: 0.66rem;
   font-weight: 600;
   letter-spacing: 0.02em;
+}
+
+.progress-caught-up {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 6px;
+  background: color-mix(in srgb, var(--st, var(--surface-cream)) 18%, transparent);
+  color: var(--st, var(--text-secondary));
 }
 
 /* No known length: a dashed track instead of a bar stuck at 0% */
@@ -277,8 +320,8 @@
 }
 
 .stepper button {
-  width: 32px;
-  height: 32px;
+  width: 2rem;
+  height: 2rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1154,8 +1197,8 @@
 @media (max-width: 600px) {
   .lib-card {
     gap: 12px;
-    height: 146px;
-    contain-intrinsic-size: auto 146px;
+    height: calc(9.125rem * var(--text-scale, 1));
+    contain-intrinsic-size: auto calc(9.125rem * var(--text-scale, 1));
     padding: 10px 12px 10px 10px;
   }
 
@@ -1164,8 +1207,8 @@
   }
 
   .stepper button {
-    width: 36px;
-    height: 36px;
+    width: 2.25rem;
+    height: 2.25rem;
   }
 
   /* the detail view becomes a full-screen page */

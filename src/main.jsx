@@ -15,6 +15,12 @@ if (window.go) document.documentElement.classList.add('desktop-app')
 // The Android app draws under the status bar; CSS keeps content below it.
 if (Capacitor.isNativePlatform()) document.documentElement.classList.add('native-app')
 
+// Android's font size setting enlarges text in the WebView but not lengths in
+// rem or px, so boxes sized for text (library cards) would cut it off. The
+// root's font is set to 16px in CSS; whatever it comes out as is that factor.
+const textScale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16
+if (textScale > 1.01) document.documentElement.style.setProperty('--text-scale', textScale.toFixed(3))
+
 const start = () =>
   createRoot(document.getElementById('root')).render(
     <StrictMode>

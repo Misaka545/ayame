@@ -106,7 +106,7 @@ export function describeMedia(media) {
 }
 
 // POST a GraphQL query; turns network, rate-limit and API errors into AniListError.
-async function anilistRequest(query, variables, { signal } = {}) {
+export async function anilistRequest(query, variables, { signal } = {}) {
   let response;
   try {
     response = await fetch(ENDPOINT, {

@@ -3,6 +3,7 @@ import { version } from '../../package.json';
 import ImportDialog from '../components/ImportDialog';
 import SyncPanel from '../components/SyncPanel';
 import DrivePanel from '../components/DrivePanel';
+import EpisodesPanel from '../components/EpisodesPanel';
 import { DownloadIcon, ExternalIcon, MoonIcon, SunIcon, UploadIcon } from '../components/icons';
 import { backupBlob, buildBackup, parseBackup } from '../lib/backup';
 import { getCoversInUse, getStorageBreakdown, getStorageInfo, pruneCovers, requestPersistentStorage, subscribe } from '../lib/db';
@@ -14,6 +15,7 @@ import './SettingsView.css';
 
 const SECTIONS = [
   { id: 'appearance', label: 'Appearance' },
+  { id: 'episodes', label: 'New Episodes' },
   { id: 'sync', label: 'Devices & Sync' },
   { id: 'storage', label: 'Storage' },
   { id: 'drive', label: 'Google Drive' },
@@ -411,6 +413,10 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
             </Row>
           </Section>
 
+          <Section id="episodes" title="New Episodes">
+            <EpisodesPanel alert={alert} />
+          </Section>
+
           <Section
             id="sync"
             title="Devices & Sync"
@@ -457,8 +463,8 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
             )}
           </Section>
 
-          <Section id="drive" title="Google Drive" description="A copy of your custom covers in your own Drive.">
-            <DrivePanel confirm={confirm} alert={alert} />
+          <Section id="drive" title="Google Drive" description="Encrypted copies of your covers and library in your own Drive.">
+            <DrivePanel confirm={confirm} alert={alert} importItems={importItems} />
           </Section>
 
           <Section

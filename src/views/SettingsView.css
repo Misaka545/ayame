@@ -448,3 +448,17 @@
   background: var(--bg-card);
   color: var(--text-primary);
 }
+
+/* Recovery key entry under a Google Drive row */
+.drive-key-form {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0 0 0.9rem;
+}
+
+.drive-key-form .elegant-input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.82rem;
+}

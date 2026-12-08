@@ -6,6 +6,16 @@ apply plugin: 'com.android.application'
 def appVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
 def appVersionCode = appVersion.tokenize('.-')[0..2].collect { it as int }.inject(0) { acc, n -> acc * 100 + n }
 
+// Release signing key: from android/keystore.properties on a developer's
+// computer (never committed), or from environment variables in CI. Without
+// either, release builds come out unsigned. Updates only install over an app
+// signed with the same key, so the key must be kept safe and never replaced.
+def signing = new Properties()
+def signingFile = rootProject.file('keystore.properties')
+if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+def signingValue = { String key, String env -> signing.getProperty(key) ?: System.getenv(env) }
+def releaseStore = signingValue('storeFile', 'AYAME_KEYSTORE_FILE')
+
 android {
     namespace = "app.ayame.tracker"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -22,8 +32,19 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (releaseStore) {
+            release {
+                storeFile file(releaseStore)
+                storePassword signingValue('storePassword', 'AYAME_KEYSTORE_PASSWORD')
+                keyAlias signingValue('keyAlias', 'AYAME_KEY_ALIAS')
+                keyPassword signingValue('keyPassword', 'AYAME_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (releaseStore) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

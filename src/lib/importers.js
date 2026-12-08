@@ -191,6 +191,9 @@ export function planImport(existing, candidates, mode = 'update') {
         status: c.status,
         current,
         total: total || match.total || null,
+        // Still airing: keep it followed (airing.js) unless a total is known
+        ongoing: !(total || match.total) && !!(c.ongoing || match.ongoing),
+        released: !(total || match.total) ? Math.max(c.released || 0, match.released || 0) || null : null,
         rating: c.rating || match.rating || 0,
         coverUrl: match.coverUrl || c.coverUrl || '',
         alias: match.alias || c.alias || '',
@@ -214,6 +217,8 @@ export function planImport(existing, candidates, mode = 'update') {
       status: c.status,
       current,
       total,
+      ongoing: !total && !!c.ongoing,
+      released: !total && c.ongoing ? c.released || null : null,
       rating: c.rating || 0,
       notes: c.notes || '',
       tags: normalizeTags(c.tags),

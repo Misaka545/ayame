@@ -4,4 +4,8 @@
     <string name="title_activity_main">Ayame</string>
     <string name="package_name">app.ayame.tracker</string>
     <string name="custom_url_scheme">app.ayame.tracker</string>
+    <string name="widget_heading">In progress</string>
+    <string name="widget_empty">Nothing in progress</string>
+    <string name="widget_step">One more</string>
+    <string name="widget_description">What you’re watching and reading, with +1 buttons</string>
 </resources>

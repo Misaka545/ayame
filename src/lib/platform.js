@@ -1,7 +1,8 @@
 // Platform glue: the Wails desktop app (window.go / window.runtime) and the
 // HTTP transport used by phones/browsers to reach a desktop host.
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { handleSyncRequest, SYNC_PROTOCOL } from './sync';
+import { sha256Hex } from './sha256';
 import { AAD_REQUEST, AAD_RESPONSE, open, seal } from './syncCrypto';
 
 const wailsApp = () => (typeof window !== 'undefined' ? window.go?.main?.App : undefined);
@@ -157,9 +158,11 @@ export function httpTransport({ host, port, token }, { timeoutMs = 120_000 } = {
         signal: controller.signal,
       });
     } catch {
-      throw new Error(
+      const err = new Error(
         `Can't reach your computer at ${host}. Check that both devices are on the same Wi-Fi and that Ayame is open there with phone sync turned on.`
       );
+      err.unreachable = true; // worth looking for the computer at a new address
+      throw err;
     } finally {
       clearTimeout(timer);
     }
@@ -181,4 +184,20 @@ export function httpTransport({ host, port, token }, { timeoutMs = 120_000 } = {
       throw new Error("Your computer's answer could not be read. Scan the pairing code on your computer again.");
     }
   };
+}
+
+const LanDiscovery = registerPlugin('LanDiscovery');
+
+/**
+ * Look for the paired computer on this Wi-Fi (Android app only), for when its
+ * address changed: { host, port } or null. The probe carries a hint derived
+ * from the pairing token, so only that computer answers (desktop/discovery.go).
+ */
+export async function findPairedHost({ token, port }) {
+  if (!isNativeApp()) return null;
+  try {
+    return await LanDiscovery.find({ hint: sha256Hex(`ayame-discover:${token}`).slice(0, 16), port, timeoutMs: 2500 });
+  } catch {
+    return null;
+  }
 }

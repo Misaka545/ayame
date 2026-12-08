@@ -13,6 +13,9 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- Shows behind the status bar on older WebViews until the app sets
+             its theme's colour (AppWindowPlugin); dark is the default theme. -->
+        <item name="android:windowBackground">@color/app_background</item>
     </style>
 
 

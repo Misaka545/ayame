@@ -379,11 +379,22 @@ export function clearPairedHost() {
 /**
  * Sync with the paired computer using `makeTransport(pairing)`. Pass a
  * `pairing` to try a new code first; it is only saved if the sync succeeds.
+ * When the saved address can't be reached, `findHost(pairing)` may find the
+ * computer at a new one ({ host, port }), which is then saved.
  */
-export async function syncWithPairedHost(makeTransport, pairing) {
-  const target = pairing || (await getPairedHost());
+export async function syncWithPairedHost(makeTransport, pairing, { findHost } = {}) {
+  let target = pairing || (await getPairedHost());
   if (!target) throw new Error('This device is not paired with a computer yet.');
-  const result = await syncWithHost(makeTransport(target), { hostId: target.peerId });
+  let result;
+  try {
+    result = await syncWithHost(makeTransport(target), { hostId: target.peerId });
+  } catch (err) {
+    if (pairing || !findHost || !err.unreachable) throw err;
+    const found = await findHost(target);
+    if (!found || (found.host === target.host && found.port === target.port)) throw err;
+    target = { ...target, host: found.host, port: found.port };
+    result = await syncWithHost(makeTransport(target), { hostId: target.peerId });
+  }
   await savePairedHost({ host: target.host, port: target.port, token: target.token, peerId: result.peer.id, name: result.peer.name });
   return result;
 }
