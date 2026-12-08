@@ -84,7 +84,7 @@ jobs:
       - name: Wails and NSIS
         shell: bash
         run: |
-          go install github.com/wailsapp/wails/v2/cmd/wails@$(grep -m1 'wailsapp/wails/v2 ' desktop/go.mod | awk '{print $2}')
+          go install github.com/wailsapp/wails/v2/cmd/wails@$(cd desktop && go list -m -f '{{.Version}}' github.com/wailsapp/wails/v2)
           choco install nsis -y --no-progress
           echo "C:\\Program Files (x86)\\NSIS" >> "$GITHUB_PATH"
       - name: Build
