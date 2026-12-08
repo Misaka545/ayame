@@ -28,10 +28,10 @@
   position: relative;
   display: flex;
   gap: 14px;
-  height: 156px;
+  height: calc(9.75rem * var(--text-scale, 1)); /* grows with Android's font size (main.jsx) */
   /* Cards far off screen skip rendering; their size stays reserved. */
   content-visibility: auto;
-  contain-intrinsic-size: auto 156px;
+  contain-intrinsic-size: auto calc(9.75rem * var(--text-scale, 1));
   padding: 12px 14px 12px 12px;
   box-sizing: border-box;
   overflow: hidden;
@@ -227,12 +227,19 @@
   gap: 6px;
 }
 
+/* One line: the count, and on the right a percentage or badge, which wraps
+   out of view when both don't fit (large text, long counts). */
 .progress-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.4rem;
+  column-gap: 0.4rem;
   min-width: 0;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  max-height: calc(1.6em * var(--text-scale, 1)); /* em lengths ignore Android text zoom */
+  overflow: hidden;
 }
 
 .progress-count {
@@ -313,8 +320,8 @@
 }
 
 .stepper button {
-  width: 32px;
-  height: 32px;
+  width: 2rem;
+  height: 2rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1190,8 +1197,8 @@
 @media (max-width: 600px) {
   .lib-card {
     gap: 12px;
-    height: 146px;
-    contain-intrinsic-size: auto 146px;
+    height: calc(9.125rem * var(--text-scale, 1));
+    contain-intrinsic-size: auto calc(9.125rem * var(--text-scale, 1));
     padding: 10px 12px 10px 10px;
   }
 
@@ -1200,8 +1207,8 @@
   }
 
   .stepper button {
-    width: 36px;
-    height: 36px;
+    width: 2.25rem;
+    height: 2.25rem;
   }
 
   /* the detail view becomes a full-screen page */

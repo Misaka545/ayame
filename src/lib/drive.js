@@ -90,6 +90,22 @@ export async function uploadFile(name, bytes) {
   if (!res.ok) throw new Error(`Google Drive answered ${res.status}.`);
 }
 
+/** Replace the contents of file `id` (small files only, under 5 MB). */
+export async function updateFile(id, bytes) {
+  if (bytes.byteLength > MULTIPART_MAX) {
+    throw new Error('Too large to replace in one upload.');
+  }
+  await call(`${UPLOAD}/files/${encodeURIComponent(id)}?uploadType=media&fields=id`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: bytes,
+  });
+}
+
+export async function deleteFile(id) {
+  await call(`${API}/files/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
 /** A file's contents as a Uint8Array. */
 export async function downloadFile(id) {
   const res = await call(`${API}/files/${encodeURIComponent(id)}?alt=media`);

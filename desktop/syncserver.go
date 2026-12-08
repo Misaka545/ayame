@@ -48,6 +48,7 @@ type hostConfig struct {
 type SyncHost struct {
 	mu       sync.Mutex
 	server   *http.Server
+	probes   net.PacketConn // answers paired phones looking for this computer (discovery.go)
 	port     int
 	cfg      hostConfig
 	cfgPath  string
@@ -129,6 +130,12 @@ func (h *SyncHost) Start() (HostStatus, error) {
 	}
 	h.lastErr = ""
 	srv := h.server
+	// Discovery is a convenience: without it phones still sync at the saved
+	// address, so a failure here isn't an error.
+	if pc, err := net.ListenPacket("udp4", fmt.Sprintf("0.0.0.0:%d", h.port)); err == nil {
+		h.probes = pc
+		go h.serveDiscovery(pc)
+	}
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			h.mu.Lock()
@@ -145,10 +152,15 @@ func (h *SyncHost) Start() (HostStatus, error) {
 func (h *SyncHost) Stop() {
 	h.mu.Lock()
 	srv := h.server
+	probes := h.probes
 	h.server = nil
+	h.probes = nil
 	h.mu.Unlock()
 	if srv != nil {
 		_ = srv.Close()
+	}
+	if probes != nil {
+		_ = probes.Close()
 	}
 }
 

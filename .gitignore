@@ -49,3 +49,11 @@ desktop/build/windows/installer/tmp/
 
 # Wails frontend-install cache
 package.json.md5
+
+# Android release signing (keystore.properties points to the key; keep both private)
+android/keystore.properties
+*.jks
+*.keystore
+
+# Emulator screenshots (npm run screens): only the approved baseline is kept
+screenshots/current/

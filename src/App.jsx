@@ -12,12 +12,15 @@ import { useItems } from './hooks/useItems';
 import { useHistory } from './hooks/useHistory';
 import { useToasts } from './hooks/useToasts';
 import { useSync } from './hooks/useSync';
+import { useAiring } from './hooks/useAiring';
+import { useHomeWidget } from './hooks/useHomeWidget';
 import { useTheme } from './hooks/useTheme';
 import { useIsMobile, useSidebarCollapsed } from './hooks/useLayout';
 import { isDesktopApp } from './lib/platform';
 import { pruneCovers, reconcileCoverInfo, requestPersistentStorage } from './lib/db';
 import { enforceCoverLimit } from './lib/coverCache';
 import { startArchiveWatcher } from './lib/coverArchive';
+import { startLibraryBackupWatcher } from './lib/libraryBackup';
 import { DEFAULT_LIBRARY_VIEW } from './lib/items';
 import { collectTags, normalizeTags } from './lib/tags';
 import { initSmoothScroll, destroySmoothScroll, scrollToTop, setScrollPausedByView } from './lib/smoothScroll';
@@ -53,6 +56,8 @@ export default function App() {
   const { items, loading, addItem, updateItem, deleteItem, importItems } = useItems({ alert, showToast: toast.show });
   const history = useHistory();
   const { syncState, syncNow } = useSync({ showToast: toast.show });
+  useAiring({ showToast: toast.show });
+  useHomeWidget({ items, loading, updateItem });
   const { theme, setTheme } = useTheme();
   const isMobile = useIsMobile();
   const sidebar = useSidebarCollapsed();
@@ -83,8 +88,13 @@ export default function App() {
       .then(pruneCovers)
       .then(enforceCoverLimit)
       .catch((err) => console.error('Could not tidy up covers:', err));
-    // Keeps the Google Drive cover archive up to date, when it's connected.
-    return startArchiveWatcher();
+    // Keeps the Google Drive copies up to date, when Drive is connected.
+    const stopCovers = startArchiveWatcher();
+    const stopLibrary = startLibraryBackupWatcher();
+    return () => {
+      stopCovers();
+      stopLibrary();
+    };
   }, []);
 
   // Lenis smooth scrolling for the whole app (skipped for reduced-motion users)
