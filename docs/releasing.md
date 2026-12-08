@@ -12,6 +12,18 @@ which also updates `desktop/wails.json` and makes a commit and a `vX.Y.Z`
 tag. Android derives its version name and code from `package.json` when it
 builds.
 
+Every change bumps the version, in the same commit, by what it does:
+
+| Change | Bump | Example |
+| --- | --- | --- |
+| Bug or layout fix | patch | 0.3.0 → 0.3.1 |
+| New feature or setting, still compatible | minor | 0.3.1 → 0.4.0 |
+| Breaking: a sync protocol older apps can't talk to, a database or backup format they can't read, a removed feature | major (minor while on 0.x, said in the commit) | 0.4.0 → 1.0.0 |
+
+A commit with several kinds of change takes the highest. To bump without a
+commit or tag (when the bump goes into a change's own commit), add
+`--no-git-tag-version`; only push a `v*` tag for an actual release.
+
 ## Builds
 
 Pushing a `v*` tag runs the CI workflow (`.github/workflows/ci.yml`): it lints
