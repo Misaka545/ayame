@@ -20,7 +20,8 @@ Every change bumps the version, in the same commit, by what it does:
 | New feature or setting, still compatible | minor | 0.3.1 → 0.4.0 |
 | Breaking: a sync protocol older apps can't talk to, a database or backup format they can't read, a removed feature | major (minor while on 0.x, said in the commit) | 0.4.0 → 1.0.0 |
 
-A commit with several kinds of change takes the highest. To bump without a
+A commit with several kinds of change takes the highest. Changes that leave the
+shipped apps the same (CI, docs, tests, scripts) don't bump the version. To bump without a
 commit or tag (when the bump goes into a change's own commit), add
 `--no-git-tag-version`; only push a `v*` tag for an actual release.
 
@@ -82,3 +83,5 @@ Google Cloud can connect Drive. To open it to everyone:
 5. **Publish.** Audience → Publish app. If Google asks for verification of the
    scope or branding, it reviews the app (this can take days to weeks) and may
    ask for a short video of the sign-in flow.
+
+For Google Play (the app bundle CI builds, and what is left before a first upload), see [google-play.md](google-play.md).

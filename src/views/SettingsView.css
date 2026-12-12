@@ -339,6 +339,27 @@
   transform: translate(1px, -1px);
 }
 
+/* About › Updates: status, then a small Check button */
+.about-row.about-update {
+  align-items: center;
+}
+
+.about-update .about-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.about-link.update-available {
+  color: var(--st-watching);
+  font-weight: 600;
+}
+
+.update-check-btn {
+  padding: 0.3rem 0.75rem;
+  font-size: 0.78rem;
+}
+
 /* ---- phone ---- */
 @media (max-width: 860px) {
   .settings-layout {

@@ -81,6 +81,9 @@ export function openExternal(url) {
   url = parsed.href;
   const runtime = wailsRuntime();
   if (isDesktopApp() && runtime?.BrowserOpenURL) runtime.BrowserOpenURL(url);
+  // Android's WebView ignores window.open; Capacitor sends a page that leaves
+  // the app to the phone's browser and leaves the app where it was.
+  else if (isNativeApp()) window.location.href = url;
   else window.open(url, '_blank', 'noopener,noreferrer');
 }
 

@@ -13,6 +13,7 @@ import { useHistory } from './hooks/useHistory';
 import { useToasts } from './hooks/useToasts';
 import { useSync } from './hooks/useSync';
 import { useAiring } from './hooks/useAiring';
+import { useUpdateCheck } from './hooks/useUpdateCheck';
 import { useHomeWidget } from './hooks/useHomeWidget';
 import { useTheme } from './hooks/useTheme';
 import { useIsMobile, useSidebarCollapsed } from './hooks/useLayout';
@@ -57,6 +58,7 @@ export default function App() {
   const history = useHistory();
   const { syncState, syncNow } = useSync({ showToast: toast.show });
   useAiring({ showToast: toast.show });
+  useUpdateCheck({ showToast: toast.show });
   useHomeWidget({ items, loading, updateItem });
   const { theme, setTheme } = useTheme();
   const isMobile = useIsMobile();

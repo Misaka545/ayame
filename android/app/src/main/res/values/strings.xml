@@ -8,4 +8,11 @@
     <string name="widget_empty">Nothing in progress</string>
     <string name="widget_step">One more</string>
     <string name="widget_description">What you’re watching and reading, with +1 buttons</string>
+    <!-- Sample entries for the widget picker's preview -->
+    <string name="widget_sample_1" translatable="false">Frieren</string>
+    <string name="widget_sample_1_count" translatable="false">12 / 28 ep</string>
+    <string name="widget_sample_2" translatable="false">One Piece</string>
+    <string name="widget_sample_2_count" translatable="false">1100 / 1150+ ep</string>
+    <string name="widget_sample_3" translatable="false">Sekai Saikyou no Majo</string>
+    <string name="widget_sample_3_count" translatable="false">68 / 113 ch</string>
 </resources>

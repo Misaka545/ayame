@@ -19,3 +19,7 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# ML Kit (QR scanning) finds its component registrars by name and creates them
+# with no arguments, which R8 can't see: keep those constructors.
+-keep class com.google.mlkit.**.*Registrar { public <init>(); }

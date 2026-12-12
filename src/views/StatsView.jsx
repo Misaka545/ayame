@@ -1,8 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  STATUS_ORDER, TYPE_ORDER, summarize, countBy, ratingDistribution,
-  completionsByMonth, activityGrid, streakSummary,
+  STATUS_ORDER,
+  TYPE_ORDER,
+  summarize,
+  countBy,
+  ratingDistribution,
+  completionsByMonth,
+  activityGrid,
+  streakSummary,
+  leftToFinish,
+  weeklyPace,
+  weeklyProgress,
+  weeksToFinish,
 } from '../lib/stats';
 import { BookOpen, Flame, Star, Tv } from 'lucide-react';
 import { collectTags } from '../lib/tags';
@@ -189,6 +199,105 @@ function MonthlyChart({ data, tooltip }) {
   );
 }
 
+// Episodes and chapters a week, stacked: episodes solid, chapters lighter,
+// named in the legend and the tooltip, not by colour alone.
+function WeeklyChart({ weeks, tooltip }) {
+  const max = Math.max(1, ...weeks.map((w) => w.total));
+  const fmt = (n) => NUMBER_FMT.format(n);
+  return (
+    <>
+      <div className="month-chart week-chart" aria-hidden="true">
+        <div className="month-grid">
+          <span className="month-gridline" style={{ bottom: '100%' }}><em>{fmt(max)}</em></span>
+          <span className="month-gridline baseline" style={{ bottom: 0 }}><em>0</em></span>
+        </div>
+        <div className="month-bars">
+          {weeks.map((w, i) => (
+            <div key={w.key} className="month-col">
+              <div
+                className="month-hit"
+                {...tooltip.bind(
+                  <>
+                    <strong>Week of {w.label}{i === weeks.length - 1 ? ' (so far)' : ''}</strong>
+                    <span>{fmt(w.episodes)} episodes</span>
+                    <span>{fmt(w.chapters)} chapters</span>
+                  </>
+                )}
+              >
+                {w.total > 0 && (
+                  <div className="week-stack" style={{ height: `${(w.total / max) * 100}%` }}>
+                    {w.chapters > 0 && <span className="week-seg week-ch" style={{ flexGrow: w.chapters }} />}
+                    {w.episodes > 0 && <span className="week-seg week-ep" style={{ flexGrow: w.episodes }} />}
+                  </div>
+                )}
+              </div>
+              <span className="month-label">{i % 3 === 0 ? w.label : ''}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <ul className="week-legend" aria-hidden="true">
+        <li><span className="week-swatch week-ep" />Episodes</li>
+        <li><span className="week-swatch week-ch" />Chapters</li>
+      </ul>
+      <table className="sr-only">
+        <caption>Episodes and chapters per week</caption>
+        <thead><tr><th>Week of</th><th>Episodes</th><th>Chapters</th></tr></thead>
+        <tbody>
+          {weeks.map((w) => <tr key={w.key}><td>{w.label}</td><td>{w.episodes}</td><td>{w.chapters}</td></tr>)}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+const plural = (n, one, many = `${one}s`) => `${NUMBER_FMT.format(n)} ${n === 1 ? one : many}`;
+
+function etaText(weeks) {
+  if (weeks === null) return 'no pace yet to tell';
+  if (weeks <= 1) return 'about a week at your pace';
+  return `about ${weeks} weeks at your pace`;
+}
+
+// What's left of the shows and manga in progress, and when they'd be done.
+function LeftToFinish({ left, pace }) {
+  const lines = [
+    ['episodes', 'episode', 'show', left.episodes, pace.episodes],
+    ['chapters', 'chapter', 'series', left.chapters, pace.chapters],
+  ].filter(([, , , k]) => k.entries > 0);
+
+  if (lines.length === 0) {
+    return <p className="stats-empty-note">Nothing in progress with a known length. Shows and manga with a total, or airing ones from AniList, are counted here.</p>;
+  }
+  return (
+    <>
+      <ul className="finish-summary">
+        {lines.map(([key, unit, thing, k, perWeek]) => (
+          <li key={key}>
+            <span className="finish-amount">{plural(k.left, unit)}</span>
+            <span className="finish-detail">
+              in {plural(k.entries, thing, thing === 'series' ? 'series' : `${thing}s`)} · {etaText(weeksToFinish(k.left, perWeek))}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {left.closest.length > 0 && (
+        <>
+          <h4 className="finish-subhead">Closest to done</h4>
+          <ul className="finish-list">
+            {left.closest.map((e) => (
+              <li key={e.id}>
+                <span className="finish-title">{e.title}</span>
+                <span className="finish-left">{NUMBER_FMT.format(e.left)} {e.unit} left{e.airing ? ' so far' : ''}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
 const HEAT_LEVELS = 4;
 
 function ActivityHeatmap({ grid, tooltip }) {
@@ -263,6 +372,9 @@ export default function StatsView({ items, history }) {
   const summary = useMemo(() => summarize(items), [items]);
   const streak = useMemo(() => streakSummary(history), [history]);
   const grid = useMemo(() => activityGrid(history, 40), [history]);
+  const weeks = useMemo(() => weeklyProgress(history, items, 12), [history, items]);
+  const pace = useMemo(() => weeklyPace(weeks), [weeks]);
+  const left = useMemo(() => leftToFinish(items), [items]);
   const monthly = useMemo(() => completionsByMonth(items, 12), [items]);
   const byStatus = useMemo(() => countBy(items, STATUS_ORDER, 'status'), [items]);
   const byType = useMemo(() => countBy(items, TYPE_ORDER, 'type').filter((r) => r.value > 0), [items]);
@@ -312,6 +424,22 @@ export default function StatsView({ items, history }) {
 
         <Card area="act" title="Activity" note={`Last ${grid.columns.length} weeks · from logged progress`}>
           <ActivityHeatmap grid={grid} tooltip={tooltip} />
+        </Card>
+
+        <Card
+          area="pace"
+          title="Weekly progress"
+          note={
+            pace.episodes || pace.chapters
+              ? `About ${[pace.episodes && `${Math.round(pace.episodes)} ep`, pace.chapters && `${Math.round(pace.chapters)} ch`].filter(Boolean).join(' · ')} a week lately`
+              : 'Last 12 weeks'
+          }
+        >
+          <WeeklyChart weeks={weeks} tooltip={tooltip} />
+        </Card>
+
+        <Card area="next" title="Left to finish" note="Entries in progress">
+          <LeftToFinish left={left} pace={pace} />
         </Card>
 
         <Card

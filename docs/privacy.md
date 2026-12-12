@@ -24,6 +24,13 @@ title's public information. When you import your list by AniList username, it
 asks AniList for that user's public list. These requests contain the title or
 username, never your library.
 
+## Update check
+
+Once a day the Windows and Android apps ask github.com which Ayame release
+is the newest, to tell you when there's a newer version. The request
+carries nothing about you or your library; GitHub sees it like any visit to
+a public page.
+
 ## Google Drive (optional)
 
 If you connect Google Drive, Ayame asks Google for one permission:

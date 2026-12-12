@@ -143,3 +143,80 @@ export function longestStreak(history) {
 export function streakSummary(history) {
   return { ...computeStreak(history), longest: longestStreak(history) };
 }
+
+// ---- pace: progress per week, and what's left of the entries in progress ----
+
+// How progress is counted for each type: anime and films in episodes, manga
+// in chapters; books and magazines aren't part of the pace.
+const PACE_KIND = { anime: 'episodes', movie: 'episodes', manga: 'chapters' };
+const PACE_UNIT = { episodes: 'ep', chapters: 'ch' };
+const WEEK_FMT = typeof Intl !== 'undefined' ? new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }) : null;
+
+/** Monday 00:00 (local) of the week that `date` is in. */
+function weekStart(date) {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d;
+}
+
+/**
+ * Episodes and chapters logged in each of the last `weeks` weeks (Monday to
+ * Sunday), oldest first, the current week last.
+ */
+export function weeklyProgress(history, items, weeks = 12, now = new Date()) {
+  const kindOf = new Map(items.map((i) => [String(i.id), PACE_KIND[i.type]]));
+  const first = weekStart(now);
+  first.setDate(first.getDate() - (weeks - 1) * 7);
+  const buckets = Array.from({ length: weeks }, (_, n) => {
+    const start = new Date(first);
+    start.setDate(first.getDate() + n * 7);
+    return { key: dayKey(start), start, label: WEEK_FMT ? WEEK_FMT.format(start) : dayKey(start), episodes: 0, chapters: 0 };
+  });
+  for (const r of history) {
+    const delta = r.to - r.from;
+    const kind = kindOf.get(String(r.itemId));
+    if (!(delta > 0) || !kind) continue;
+    const at = new Date(r.at);
+    const index = Math.floor((weekStart(at) - first) / (7 * 24 * 60 * 60 * 1000) + 0.5); // DST-safe
+    if (index >= 0 && index < weeks) buckets[index][kind] += delta;
+  }
+  return buckets.map((b) => ({ ...b, total: b.episodes + b.chapters }));
+}
+
+/**
+ * Average episodes and chapters a week over the last `span` full weeks (the
+ * current week isn't over, so it doesn't count), quiet weeks included.
+ */
+export function weeklyPace(weekly, span = 8) {
+  const done = weekly.slice(0, -1).slice(-span);
+  const avg = (kind) => (done.length ? done.reduce((a, w) => a + w[kind], 0) / done.length : 0);
+  return { episodes: avg('episodes'), chapters: avg('chapters'), weeks: done.length };
+}
+
+/**
+ * What's left of the entries in progress with a known end (their total, or
+ * for airing shows what's out so far): per kind, and the closest to done.
+ */
+export function leftToFinish(items, limit = 4) {
+  const kinds = { episodes: { left: 0, entries: 0 }, chapters: { left: 0, entries: 0 } };
+  const open = [];
+  for (const item of items) {
+    const kind = PACE_KIND[item.type];
+    if (item.status !== 'watching' || !kind) continue;
+    const end = item.total > 0 ? item.total : item.ongoing && item.released > 0 ? item.released : 0;
+    const left = end - (item.current || 0);
+    if (!(left > 0)) continue;
+    kinds[kind].left += left;
+    kinds[kind].entries += 1;
+    open.push({ id: item.id, title: item.title, left, unit: PACE_UNIT[kind], airing: !(item.total > 0) });
+  }
+  open.sort((a, b) => a.left - b.left || a.title.localeCompare(b.title));
+  return { ...kinds, closest: open.slice(0, limit) };
+}
+
+/** Weeks to get through `left` at `perWeek`, rounded up; null with no pace. */
+export function weeksToFinish(left, perWeek) {
+  if (!(left > 0)) return 0;
+  if (!(perWeek > 0)) return null;
+  return Math.ceil(left / perWeek);
+}
