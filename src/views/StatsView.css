@@ -25,12 +25,15 @@
     'hero hero ep ch'
     'hero hero streak avg'
     'act act act act'
+    'pace pace next next'
     'month month type type'
     'rate rate tags tags';
   gap: 0.85rem;
 }
 
 .area-hero { grid-area: hero; }
+.area-pace { grid-area: pace; }
+.area-next { grid-area: next; }
 .area-ep { grid-area: ep; }
 .area-ch { grid-area: ch; }
 .area-streak { grid-area: streak; }
@@ -540,6 +543,8 @@
       'ep ch'
       'streak avg'
       'act act'
+      'pace pace'
+      'next next'
       'month month'
       'type rate'
       'tags tags';
@@ -560,6 +565,8 @@
       'ep ch'
       'streak avg'
       'act act'
+      'pace pace'
+      'next next'
       'month month'
       'type type'
       'rate rate'
@@ -574,4 +581,128 @@
   .month-chart {
     height: 150px;
   }
+}
+
+/* ---- Weekly progress: stacked episodes/chapters per week ---- */
+.week-chart {
+  margin-bottom: 1.9rem;
+}
+
+/* Every third week is labelled; the label may be wider than its column */
+.week-chart .month-label {
+  overflow: visible;
+  white-space: nowrap;
+}
+
+.week-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: min(22px, 70%);
+  min-height: 3px;
+  border-radius: 4px 4px 0 0;
+  overflow: hidden;
+}
+
+.week-seg {
+  flex-basis: 0;
+  min-height: 2px;
+}
+
+.week-ep {
+  background: var(--viz-mark);
+}
+
+.week-ch {
+  background: color-mix(in srgb, var(--viz-mark) 45%, var(--bg-card));
+}
+
+.week-legend {
+  display: flex;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.week-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.week-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+/* ---- Left to finish ---- */
+.finish-summary {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0 0 1.1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.finish-summary li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.finish-amount {
+  color: var(--text-primary);
+  font-size: 1.35rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.finish-detail {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.finish-subhead {
+  margin: 0 0 0.45rem;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.finish-list {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.finish-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+}
+
+.finish-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.finish-left {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
 }

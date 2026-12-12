@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the widget picker shows for the Ayame widget: sample entries. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/WidgetRoot">
+
+    <LinearLayout style="@style/WidgetHeader">
+        <ImageView style="@style/WidgetIcon" />
+        <TextView style="@style/WidgetHeading" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetRow">
+        <LinearLayout style="@style/WidgetRowText">
+            <TextView style="@style/WidgetTitle" android:text="@string/widget_sample_1" />
+            <TextView style="@style/WidgetCount" android:text="@string/widget_sample_1_count" />
+            <ProgressBar style="@style/WidgetProgress" android:progress="43" />
+        </LinearLayout>
+        <TextView style="@style/WidgetStep" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetRow">
+        <LinearLayout style="@style/WidgetRowText">
+            <TextView style="@style/WidgetTitle" android:text="@string/widget_sample_2" />
+            <TextView style="@style/WidgetCount" android:text="@string/widget_sample_2_count" />
+            <ProgressBar style="@style/WidgetProgress" android:progress="96" />
+        </LinearLayout>
+        <TextView style="@style/WidgetStep" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/WidgetRow">
+        <LinearLayout style="@style/WidgetRowText">
+            <TextView style="@style/WidgetTitle" android:text="@string/widget_sample_3" />
+            <TextView style="@style/WidgetCount" android:text="@string/widget_sample_3_count" />
+            <ProgressBar style="@style/WidgetProgress" android:progress="60" />
+        </LinearLayout>
+        <TextView style="@style/WidgetStep" />
+    </LinearLayout>
+
+</LinearLayout>

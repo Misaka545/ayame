@@ -15,7 +15,7 @@ An offline tracker for anime, manga, movies and books. Your library lives on you
 **Browsing**
 - Home: a carousel of random picks from your library, with shuffle. On phones it loops endlessly, plays by itself and pauses when you touch it
 - Library: search, combinable filters (status, type, tags) and sorting
-- Stats: totals, a 26-week activity heatmap, completions per month, and status, type, rating and tag breakdowns
+- Stats: totals, an activity heatmap, episodes and chapters per week with your recent pace, what's left of the entries in progress and about how long it'll take, completions per month, and status, type, rating and tag breakdowns
 - Light theme in soft, warm tones, and a dark theme
 
 **Your data**
@@ -29,6 +29,7 @@ An offline tracker for anime, manga, movies and books. Your library lives on you
 - Android app (Capacitor) that pairs with the computer by scanning a QR code in the app's own camera view
 - Two-way sync of entries, history and deletions, inside your network only
 - Android home-screen widget with what you're watching and reading, and +1 buttons
+- The Windows and Android apps tell you when a newer version is out (Settings › About), checking GitHub's public release list once a day
 
 ## Your data
 
@@ -101,7 +102,7 @@ npm run android:build
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The app talks to the computer with native HTTP, so plain HTTP inside the home network works. QR codes are read with ML Kit (`@capacitor-mlkit/barcode-scanning`) and drawn with Ayame's own scanner screen, which needs the camera permission.
+The app talks to the computer with native HTTP, so plain HTTP inside the home network works. QR codes are read with ML Kit (`@capacitor-mlkit/barcode-scanning`) and drawn with Ayame's own scanner screen, which needs the camera permission. The barcode model comes from Google Play services rather than the APK (`android/build.gradle`), so on a phone without Play services paste the pairing code instead. Release builds are shrunk with R8 (about 2.5 MB).
 
 Releases (version numbers, signing, the CI that builds them, and publishing the Google sign-in) are described in [docs/releasing.md](docs/releasing.md). The privacy policy is [docs/privacy.md](docs/privacy.md).
 

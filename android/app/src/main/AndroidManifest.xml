@@ -59,6 +59,10 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/ayame_widget_info" />
         </receiver>
+        <!-- QR scanning uses Google Play services' barcode model (android/build.gradle): download it when the app is installed -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode" />
     </application>
 
     <!-- Permissions -->

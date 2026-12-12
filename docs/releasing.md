@@ -83,3 +83,5 @@ Google Cloud can connect Drive. To open it to everyone:
 5. **Publish.** Audience → Publish app. If Google asks for verification of the
    scope or branding, it reviews the app (this can take days to weeks) and may
    ask for a short video of the sign-in flow.
+
+For Google Play (the app bundle CI builds, and what is left before a first upload), see [google-play.md](google-play.md).

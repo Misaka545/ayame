@@ -22,6 +22,15 @@ allprojects {
         google()
         mavenCentral()
     }
+    // QR scanning (@capacitor-mlkit/barcode-scanning) with the model from
+    // Google Play services instead of one bundled in the APK: the same API,
+    // about 20 MB smaller. Phones without Play services can paste the
+    // pairing code instead.
+    configurations.configureEach {
+        resolutionStrategy.dependencySubstitution {
+            substitute module('com.google.mlkit:barcode-scanning') using module('com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.1')
+        }
+    }
 }
 
 task clean(type: Delete) {

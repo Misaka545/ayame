@@ -10,6 +10,7 @@ import { getCoversInUse, getStorageBreakdown, getStorageInfo, pruneCovers, reque
 import { getCoverLimit, saveCoverLimitSetting } from '../lib/coverLimit';
 import { enforceCoverLimit } from '../lib/coverCache';
 import { isDesktopApp, isNativeApp, openExternal } from '../lib/platform';
+import UpdateRow from '../components/UpdateRow';
 import { getLenis } from '../lib/smoothScroll';
 import './SettingsView.css';
 
@@ -517,6 +518,7 @@ export default function SettingsView({ items, history, theme, onSetTheme, import
                 <p className="about-tagline">A private tracker for anime, manga, films and books.</p>
               </div>
             </div>
+            <UpdateRow />
             <AboutRow label="Platform">{desktop ? 'Windows' : android ? 'Android' : 'Web'}</AboutRow>
             <AboutRow
               label="Your data"

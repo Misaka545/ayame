@@ -146,7 +146,17 @@ jobs:
           AYAME_KEY_PASSWORD: ${{ secrets.AYAME_KEY_PASSWORD }}
         run: |
           npm run android:sync
-          cd android && bash gradlew assembleRelease --no-daemon
+          # The APK for the GitHub release; the app bundle (AAB) for Google Play
+          cd android && bash gradlew assembleRelease bundleRelease --no-daemon
+      - name: Keep the Play bundle and R8 mapping
+        uses: actions/upload-artifact@v5
+        with:
+          name: ayame-${{ github.ref_name }}-play
+          path: |
+            android/app/build/outputs/bundle/release/*.aab
+            android/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 90
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}

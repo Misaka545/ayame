@@ -45,7 +45,10 @@ android {
     buildTypes {
         release {
             if (releaseStore) signingConfig signingConfigs.release
-            minifyEnabled false
+            // R8 removes unused code and resources. Capacitor's own rules keep
+            // every plugin class and method the web side can call.
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }

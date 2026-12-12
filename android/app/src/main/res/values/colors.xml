@@ -2,4 +2,14 @@
 <resources>
     <!-- The dark theme's page colour (src/index.css) -->
     <color name="app_background">#0F1012</color>
+
+    <!-- Home-screen widget, light, in the app's tones (Android 7–11).
+         values-night: dark; values-v31: the wallpaper's colours. -->
+    <color name="widget_background">#FAF7F2</color>
+    <color name="widget_surface">#EFE9E1</color>
+    <color name="widget_text">#302B28</color>
+    <color name="widget_muted">#6B635D</color>
+    <color name="widget_accent">#199E70</color>
+    <color name="widget_on_accent">#FFFFFF</color>
+    <color name="widget_track">#DDD6CC</color>
 </resources>
