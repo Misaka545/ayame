@@ -1,17 +1,23 @@
 // Tells the Windows and Android apps when a newer Ayame is out, from the
 // repository's latest GitHub release (drafts and pre-releases don't count).
-// At most once a day; nothing is sent but an anonymous request to GitHub's
-// public API. The web app updates itself, so it never checks.
+// At most once a day; nothing is sent but an anonymous request to GitHub.
+// The web app updates itself, so it never checks.
+//
+// github.com redirects …/releases/latest to the newest release's page, and
+// that address names its version. The website, unlike GitHub's API, isn't
+// limited to 60 requests an hour per address (a VPN or a carrier's shared
+// one used it up). It doesn't allow a WebView's fetch (CORS), so the request
+// is made natively: by the Go side on Windows, CapacitorHttp on Android.
 
 import { version as currentVersion } from '../../package.json';
 import { getMeta, setMeta } from './db';
+import { CapacitorHttp } from '@capacitor/core';
 import { isDesktopApp, isNativeApp } from './platform';
 
-const LATEST_URL = 'https://api.github.com/repos/Misaka545/ayame/releases/latest';
+const LATEST_URL = 'https://github.com/Misaka545/ayame/releases/latest';
 const META_KEY = 'updateCheck'; // { checkedAt, latest: { version, url } | null, notified }
 const DAY_MS = 24 * 60 * 60 * 1000;
-// GitHub allows 60 anonymous requests an hour per address, which a shared
-// one (VPN, mobile carrier) can use up: then try again a few hours later.
+// When GitHub asks to slow down, try again a few hours later.
 const BUSY_RETRY_MS = 3 * 60 * 60 * 1000;
 
 export const updatesAvailable = () => isNativeApp() || isDesktopApp();
@@ -48,30 +54,59 @@ export async function checkForUpdate({ force = false, signal } = {}) {
   if (!updatesAvailable()) return null;
   const state = await getUpdateState();
   if (!force && state.checkedAt && Date.now() - state.checkedAt < DAY_MS) return null;
-  const response = await fetch(LATEST_URL, { headers: { Accept: 'application/vnd.github+json' }, signal });
-  if (response.status === 404) {
-    // no published release yet
-    const next = { ...state, checkedAt: Date.now(), latest: null };
-    await setMeta(META_KEY, next);
-    return next;
-  }
-  if ((response.status === 403 || response.status === 429) && response.headers.get('x-ratelimit-remaining') === '0') {
-    await setMeta(META_KEY, { ...state, checkedAt: Date.now() - DAY_MS + BUSY_RETRY_MS });
-    const err = new Error('GitHub is busy right now. Try again later.');
-    err.busy = true;
+  let address;
+  try {
+    address = await latestReleaseAddress();
+  } catch (err) {
+    if (err.busy) await setMeta(META_KEY, { ...state, checkedAt: Date.now() - DAY_MS + BUSY_RETRY_MS });
     throw err;
   }
-  if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
-  const release = await response.json();
-  const next = {
-    ...state,
-    checkedAt: Date.now(),
-    latest: parseVersion(release.tag_name)
-      ? { version: release.tag_name.replace(/^v/, ''), url: release.html_url }
-      : null,
-  };
+  if (signal?.aborted) return null;
+  const next = { ...state, checkedAt: Date.now(), latest: releaseFromAddress(address) };
   await setMeta(META_KEY, next);
   return next;
+}
+
+/**
+ * Version and page of the release a …/releases/tag/<tag> address points to,
+ * or null (no release yet: GitHub then sends to …/releases).
+ */
+export function releaseFromAddress(address) {
+  const tag = /\/releases\/tag\/([^/?#]+)/.exec(address || '')?.[1];
+  if (!tag) return null;
+  const name = decodeURIComponent(tag);
+  return parseVersion(name) ? { version: name.replace(/^v/, ''), url: address } : null;
+}
+
+function busyError() {
+  const err = new Error('GitHub is busy right now. Try again later.');
+  err.busy = true;
+  return err;
+}
+
+// Where github.com sends …/releases/latest; only that first answer is read.
+async function latestReleaseAddress() {
+  if (isDesktopApp()) {
+    try {
+      return await window.go.main.App.LatestRelease();
+    } catch (err) {
+      throw String(err?.message ?? err) === 'github-busy' ? busyError() : err;
+    }
+  }
+  const res = await CapacitorHttp.request({
+    url: LATEST_URL,
+    method: 'HEAD',
+    disableRedirects: true,
+    connectTimeout: 20_000,
+    readTimeout: 20_000,
+  });
+  if (res.status === 429) throw busyError();
+  const header = Object.entries(res.headers || {}).find(([k]) => k.toLowerCase() === 'location')?.[1];
+  if (header) return new URL(header, LATEST_URL).href;
+  // Followed the redirect after all: the final address says the same.
+  if (res.status >= 200 && res.status < 300 && res.url && res.url !== LATEST_URL) return res.url;
+  if (res.status === 404) return null;
+  throw new Error(`GitHub answered ${res.status}`);
 }
 
 /** Remember that the user was told about this version, so it's said once. */

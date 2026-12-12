@@ -1,9 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('./db', () => ({ getMeta: vi.fn(), setMeta: vi.fn() }));
-vi.mock('./platform', () => ({ isNativeApp: () => true }));
+const meta = new Map();
+vi.mock('./db', () => ({
+  getMeta: vi.fn(async (k) => meta.get(k)),
+  setMeta: vi.fn(async (k, v) => meta.set(k, v)),
+}));
+vi.mock('./platform', () => ({ isNativeApp: () => true, isDesktopApp: () => false }));
+const request = vi.fn();
+vi.mock('@capacitor/core', () => ({ CapacitorHttp: { request: (...a) => request(...a) } }));
 
-const { isNewer, newerRelease, parseVersion, currentVersion } = await import('./updates');
+const { checkForUpdate, isNewer, newerRelease, parseVersion, releaseFromAddress, currentVersion } = await import('./updates');
 
 describe('parseVersion', () => {
   it('reads tags and plain versions', () => {
@@ -31,5 +37,43 @@ describe('newerRelease', () => {
     expect(newerRelease({ latest: { version: next, url: 'u' } })).toEqual({ version: next, url: 'u' });
     expect(newerRelease({ latest: { version: currentVersion, url: 'u' } })).toBeNull();
     expect(newerRelease({ latest: null })).toBeNull();
+  });
+});
+
+describe('releaseFromAddress', () => {
+  it('reads the version from a release page address', () => {
+    const url = 'https://github.com/Misaka545/ayame/releases/tag/v1.2.3';
+    expect(releaseFromAddress(url)).toEqual({ version: '1.2.3', url });
+    expect(releaseFromAddress('https://github.com/Misaka545/ayame/releases')).toBeNull();
+    expect(releaseFromAddress('https://github.com/Misaka545/ayame/releases/tag/nightly')).toBeNull();
+    expect(releaseFromAddress(null)).toBeNull();
+  });
+});
+
+describe('checkForUpdate on Android', () => {
+  it('asks github.com without following the redirect, and keeps what it says', async () => {
+    meta.clear();
+    request.mockResolvedValueOnce({
+      status: 302,
+      headers: { Location: 'https://github.com/Misaka545/ayame/releases/tag/v9.0.0' },
+      url: 'https://github.com/Misaka545/ayame/releases/latest',
+    });
+    const state = await checkForUpdate({ force: true });
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({
+      url: 'https://github.com/Misaka545/ayame/releases/latest',
+      method: 'HEAD',
+      disableRedirects: true,
+    }));
+    expect(state.latest).toEqual({ version: '9.0.0', url: 'https://github.com/Misaka545/ayame/releases/tag/v9.0.0' });
+    expect(newerRelease(state)).toEqual(state.latest);
+  });
+
+  it('waits a few hours when GitHub asks to slow down', async () => {
+    meta.clear();
+    request.mockResolvedValueOnce({ status: 429, headers: {}, url: '' });
+    await expect(checkForUpdate({ force: true })).rejects.toMatchObject({ busy: true });
+    const { checkedAt } = meta.get('updateCheck');
+    expect(checkedAt).toBeLessThan(Date.now());
+    expect(await checkForUpdate()).toBeNull(); // not again right away
   });
 });
