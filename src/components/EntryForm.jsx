@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import AniListTitleInput from './AniListTitleInput';
+import TitleSearchInput from './TitleSearchInput';
 import TagInput from './TagInput';
 import { normalizeTags } from '../lib/tags';
 import { parseLength } from '../lib/items';
@@ -22,7 +22,9 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
   const [released, setReleased] = useState('');
   const [status, setStatus] = useState('watching');
   const [alias, setAlias] = useState('');
-  const [anilist, setAnilist] = useState(null); // { id, url } when picked from AniList
+  // Where the entry was picked from: { site, url, fields } (fields are saved)
+  const [link, setLink] = useState(null);
+  const [searchIn, setSearchIn] = useState('anilist'); // or 'books'
   const [tags, setTags] = useState([]);
   const [bookUnit, setBookUnit] = useState(DEFAULT_BOOK_UNIT);
   const [author, setAuthor] = useState('');
@@ -42,7 +44,8 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
       setReleased('');
       setStatus('watching');
       setAlias('');
-      setAnilist(null);
+      setLink(null);
+      setSearchIn(normalizeType(prefillData?.meta) === 'book' ? 'books' : 'anilist');
       setTags([]);
       setBookUnit(DEFAULT_BOOK_UNIT);
       setAuthor('');
@@ -56,7 +59,12 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
     if (!statusesFor(next).includes(status)) setStatus('planned');
   };
 
-  const handleAniListSelect = (fields) => {
+  const pickType = (next) => {
+    changeType(next);
+    setSearchIn(next === 'book' ? 'books' : 'anilist');
+  };
+
+  const handleSearchSelect = (fields) => {
     setTitle(fields.title);
     setAlias(fields.alias);
     changeType(fields.type);
@@ -66,7 +74,13 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
     setOngoing(!!fields.ongoing);
     setReleased(fields.released ? String(fields.released) : '');
     setCoverUrl(fields.coverUrl);
-    setAnilist({ id: fields.anilistId, url: fields.anilistUrl });
+    // AniList doesn't give an author; don't leave the last picked book's
+    if (fields.author !== undefined || link) setAuthor(fields.author || '');
+    setLink(
+      fields.openLibraryUrl
+        ? { site: 'Open Library', url: fields.openLibraryUrl, fields: { openLibraryUrl: fields.openLibraryUrl } }
+        : { site: 'AniList', url: fields.anilistUrl, fields: { anilistId: fields.anilistId, anilistUrl: fields.anilistUrl } }
+    );
     // Keep tags the user already typed, add the AniList genres
     setTags((current) => normalizeTags([...current, ...fields.tags]));
   };
@@ -144,7 +158,7 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
       notes: '',
       tags: normalizeTags(tags),
       createdAt: new Date().toISOString(),
-      ...(anilist ? { anilistId: anilist.id, anilistUrl: anilist.url } : {}),
+      ...(link?.fields || {}),
     });
 
     setAlias('');
@@ -170,7 +184,7 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
             <header className="edit-header">
               <div>
                 <h2 className="detail-title" id="new-entry-heading">New entry</h2>
-                <p className="edit-subtitle">Type a title to search AniList, or fill it in yourself.</p>
+                <p className="edit-subtitle">Type a title to search for it, or fill it in yourself.</p>
               </div>
               <button type="button" className="detail-close static" onClick={closeModal} aria-label="Close">
                 <CloseIcon size={18} />
@@ -195,22 +209,24 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
                 <div className="edit-cover-fields">
                   <div className="form-group">
                     <label className="elegant-label" htmlFor="entry-title">Title</label>
-                    <AniListTitleInput
+                    <TitleSearchInput
+                      source={searchIn}
+                      onSourceChange={setSearchIn}
                       inputId="entry-title"
                       value={title}
                       onChange={setTitle}
-                      onSelect={handleAniListSelect}
+                      onSelect={handleSearchSelect}
                       autoFocus
                     />
-                    {anilist && (
+                    {link && (
                       <span className="anilist-linked">
-                        <a href={anilist.url} target="_blank" rel="noopener noreferrer">Linked to AniList ↗</a>
+                        <a href={link.url} target="_blank" rel="noopener noreferrer">Linked to {link.site} ↗</a>
                         <button
                           type="button"
                           className="anilist-unlink"
-                          onClick={() => setAnilist(null)}
-                          title="Unlink from AniList"
-                          aria-label="Unlink from AniList"
+                          onClick={() => setLink(null)}
+                          title={`Unlink from ${link.site}`}
+                          aria-label={`Unlink from ${link.site}`}
                         >
                           ✕
                         </button>
@@ -236,7 +252,7 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
                 <button type="button" className="edit-link" onClick={() => setCoverUrl('')}>Remove cover</button>
               )}
 
-              <TypePicker type={type} onChange={changeType} />
+              <TypePicker type={type} onChange={pickType} />
 
               <div className="form-group">
                 <span className="elegant-label">Status</span>
@@ -273,6 +289,9 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
                   released={released}
                   onReleasedChange={setReleased}
                 />
+              )}
+              {type === 'book' && link?.fields.openLibraryUrl && total && (
+                <p className="edit-subtitle">The page count is typical for this book. Change it if your copy differs.</p>
               )}
 
               <div className="form-group">

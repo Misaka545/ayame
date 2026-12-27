@@ -4,6 +4,7 @@
 import { getCoverBlob } from './db';
 import { isCoverHash } from './sha256';
 import { anilistCoverSize } from './anilist';
+import { openLibraryCoverSize } from './openLibrary';
 
 // Covers are about 2:3; this is sharp in the grid's bigger cells too
 const WIDTH = 160;
@@ -32,7 +33,7 @@ async function remoteImage(url) {
 
 async function coverImage(item) {
   if (item.coverUrl?.startsWith('data:')) return loadImage(item.coverUrl);
-  if (item.coverUrl) return remoteImage(anilistCoverSize(item.coverUrl, 'medium'));
+  if (item.coverUrl) return remoteImage(openLibraryCoverSize(anilistCoverSize(item.coverUrl, 'medium'), 'M'));
   if (!isCoverHash(item.coverRef)) return null;
   const blob = await getCoverBlob(item.coverRef);
   if (!blob) throw new Error('Cover is not on this device yet');

@@ -57,7 +57,7 @@ the computer, uninstall, install from Play, and pair again.
   > films and books, with progress, ratings, notes and tags.
   >
   > - Everything stays on your phone. No account, no ads, no analytics.
-  > - Find titles and covers from AniList, or add your own.
+  > - Find titles and covers from AniList and Open Library, or add your own.
   > - New episodes of airing shows, with a reminder when one is out.
   > - A home-screen widget to add an episode in one tap.
   > - Stats: what you've finished, your weekly pace, and what's left.
@@ -77,11 +77,11 @@ the computer, uninstall, install from Play, and pair again.
 ## App content answers
 
 - **Ads:** no.
-- **Target audience:** 13 and over. Covers and titles come from AniList,
+- **Target audience:** 13 and over. Covers and titles come from AniList and Open Library,
   which isn't made for children.
 - **Content rating (IARC questionnaire):** *All Other App Types*. The app
   makes no violent, sexual or other mature content of its own; it shows
-  titles and covers from AniList. People can't talk to or share with each
+  titles and covers from AniList and Open Library. People can't talk to or share with each
   other in the app (LAN sync is only between your own devices).
 - **Government, financial, health, news:** no.
 - **Permissions:** nothing to declare. Camera (scanning the pairing QR
@@ -103,6 +103,6 @@ Play asks what the app sends off the device and to whom.
 | Can people ask for it to be deleted? | Yes: they delete the backup from Drive, or turn backup off in Settings |
 
 Not collected: name, email, contacts, location, device IDs, crash logs or
-analytics. Title searches go to AniList and the update check goes to
+analytics. Title searches go to AniList or Open Library and the update check goes to
 GitHub, but neither carries anything about the user. LAN sync goes only to
 the user's own computer.

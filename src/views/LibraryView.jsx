@@ -144,7 +144,7 @@ export default function LibraryView({ items, loading, view, onViewChange, isMobi
               <input
                 id="search-input"
                 type="search"
-                placeholder="Search titles, aliases, tags…"
+                placeholder="Search titles, authors, tags…"
                 aria-label="Search library"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}

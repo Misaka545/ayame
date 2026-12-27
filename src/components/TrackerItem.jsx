@@ -124,6 +124,63 @@ function ProgressTag({ info }) {
   return null;
 }
 
+// A page book's count on its card. Tap it to type the page you're on, which
+// beats tapping +1 all evening; other entries open their details from there.
+function PageCount({ current, onSet, children }) {
+  const [mode, setMode] = useState('idle'); // 'idle' | 'editing' | 'done' (by keyboard: focus goes back)
+  const [draft, setDraft] = useState('');
+  const closed = useRef(false); // Enter also blurs the field; save only once
+
+  if (mode !== 'editing') {
+    return (
+      <button
+        type="button"
+        className="progress-count page-count"
+        autoFocus={mode === 'done'}
+        onClick={(e) => {
+          e.stopPropagation();
+          closed.current = false;
+          setDraft(String(current));
+          setMode('editing');
+        }}
+        title="Type the page you're on"
+        aria-label={`On page ${current}. Type another page`}
+      >
+        {children}
+      </button>
+    );
+  }
+
+  const close = (save, next) => {
+    if (closed.current) return;
+    closed.current = true;
+    const page = parseInt(draft, 10);
+    if (save && Number.isFinite(page)) onSet(page);
+    setMode(next);
+  };
+  return (
+    <span className="progress-count page-entry" onClick={(e) => e.stopPropagation()}>
+      page{' '}
+      <input
+        inputMode="numeric"
+        enterKeyHint="done"
+        autoFocus
+        value={draft}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+        onBlur={() => close(true, 'idle')}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' && e.key !== 'Escape') return;
+          // Or the same Enter would press the button that takes focus next
+          e.preventDefault();
+          close(e.key === 'Enter', 'done');
+        }}
+        aria-label="Page you're on"
+      />
+    </span>
+  );
+}
+
 function Stepper({ item, onStep, large = false }) {
   const atMax = item.total && item.current >= item.total;
   return (
@@ -202,14 +259,25 @@ function TrackerItem({ item, onUpdate, onDelete, tagSuggestions = [] }) {
     pushedState.current = false;
   };
 
-  const step = (delta) => {
-    const next = Math.max(0, item.current + delta);
+  const setCurrent = (value) => {
+    const next = Math.max(0, value);
     const capped = item.total ? Math.min(next, item.total) : next;
     if (capped === item.current) return;
     // Reading past the "out so far" count means more has come out
     const released = info.released && capped > info.released ? capped : item.released;
     onUpdate({ ...item, current: capped, ...(info.released ? { released } : {}) });
   };
+
+  const step = (delta) => setCurrent(item.current + delta);
+
+  // Everything in the count but its element, which can be typed in for pages
+  const count = (
+    <>
+      <strong>{item.current}</strong>
+      {info.denom && <span className="progress-total"> / {info.denom}{info.released ? '+' : ''}</span>}
+      {unitShort && <span className="progress-unit"> {unitShort}</span>}
+    </>
+  );
 
   const openCard = () => setMode('view');
   const updateMovie = (next) => next && onUpdate(next);
@@ -272,11 +340,11 @@ function TrackerItem({ item, onUpdate, onDelete, tagSuggestions = [] }) {
           <div className="lib-card-progress">
             <div className="lib-card-progress-text">
               <div className="progress-line">
-                <span className="progress-count">
-                  <strong>{item.current}</strong>
-                  {info.denom && <span className="progress-total"> / {info.denom}{info.released ? '+' : ''}</span>}
-                  {unitShort && <span className="progress-unit"> {unitShort}</span>}
-                </span>
+                {item.type === 'book' && bookUnitOf(item) === 'pages' ? (
+                  <PageCount current={item.current} onSet={setCurrent}>{count}</PageCount>
+                ) : (
+                  <span className="progress-count">{count}</span>
+                )}
                 <ProgressTag info={info} />
               </div>
               <div className={`progress-track ${info.denom ? '' : 'is-open'}`} aria-hidden="true">
@@ -450,6 +518,12 @@ function DetailPanel({ item, status, typeLabel, unitLong, progress, info, onUpda
                   <button type="button" className="detail-btn" onClick={() => openExternal(item.anilistUrl)}>
                     <ExternalLink size={15} strokeWidth={2} aria-hidden="true" />
                     AniList
+                  </button>
+                )}
+                {item.openLibraryUrl && (
+                  <button type="button" className="detail-btn" onClick={() => openExternal(item.openLibraryUrl)}>
+                    <ExternalLink size={15} strokeWidth={2} aria-hidden="true" />
+                    Open Library
                   </button>
                 )}
                 <button

@@ -188,6 +188,7 @@ export function filterItems(items, { statuses = [], types = [], tags = [], searc
       (i) =>
         (i.title || '').toLowerCase().includes(q) ||
         (i.alias && i.alias.toLowerCase().includes(q)) ||
+        (i.author && i.author.toLowerCase().includes(q)) ||
         (i.tags || []).some((t) => t.toLowerCase().includes(q))
     );
   }

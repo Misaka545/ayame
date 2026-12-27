@@ -24,6 +24,13 @@ title's public information. When you import your list by AniList username, it
 asks AniList for that user's public list. These requests contain the title or
 username, never your library.
 
+## Open Library
+
+When you search for a book, Ayame asks [Open Library](https://openlibrary.org),
+run by the Internet Archive, for that title. The covers of books added this way
+are loaded from there too. These requests contain the title or the cover's
+number, never your library.
+
 ## Update check
 
 Once a day the Windows and Android apps ask github.com which Ayame release

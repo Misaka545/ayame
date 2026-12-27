@@ -163,11 +163,13 @@ function etaText(weeks) {
 function LeftToFinish({ left, pace }) {
   const lines = [
     ['episodes', 'episode', 'show', left.episodes, pace.episodes],
-    ['chapters', 'chapter', 'series', left.chapters, pace.chapters],
+    ['chapters', 'chapter', 'title', left.chapters, pace.chapters],
+    ['pages', 'page', 'book', left.pages, pace.pages],
+    ['volumes', 'volume', 'book', left.volumes, pace.volumes],
   ].filter(([, , , k]) => k.entries > 0);
 
   if (lines.length === 0) {
-    return <p className="stats-empty-note">Nothing in progress with a known length. Shows and manga with a total, or airing ones from AniList, are counted here.</p>;
+    return <p className="stats-empty-note">Nothing in progress with a known length. Shows, manga and books with a total, or airing ones from AniList, are counted here.</p>;
   }
   return (
     <>
@@ -176,7 +178,7 @@ function LeftToFinish({ left, pace }) {
           <li key={key}>
             <span className="finish-amount">{plural(k.left, unit)}</span>
             <span className="finish-detail">
-              in {plural(k.entries, thing, thing === 'series' ? 'series' : `${thing}s`)} · {etaText(weeksToFinish(k.left, perWeek))}
+              in {plural(k.entries, thing)} · {etaText(weeksToFinish(k.left, perWeek))}
             </span>
           </li>
         ))}

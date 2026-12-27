@@ -144,10 +144,12 @@ export function streakSummary(history) {
 
 // ---- pace: progress per week, and what's left of the entries in progress ----
 
-// How progress is counted for each type: anime and films in episodes, manga
-// in chapters; books and movies aren't part of the pace.
-const PACE_KIND = { anime: 'episodes', manga: 'chapters' };
-const PACE_UNIT = { episodes: 'ep', chapters: 'ch' };
+// How an entry's progress is counted: anime in episodes, manga in chapters,
+// books in their own unit. Movies aren't part of the pace.
+const PACE_UNIT = { episodes: 'ep', chapters: 'ch', pages: 'pg', volumes: 'vol' };
+const PACE_KINDS = Object.keys(PACE_UNIT);
+const paceKind = (item) =>
+  ({ anime: 'episodes', manga: 'chapters', book: bookUnitOf(item) })[item?.type];
 const WEEK_FMT = typeof Intl !== 'undefined' ? new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }) : null;
 
 /** Monday 00:00 (local) of the week that `date` is in. */
@@ -158,48 +160,50 @@ function weekStart(date) {
 }
 
 /**
- * Episodes and chapters logged in each of the last `weeks` weeks (Monday to
+ * Episodes, chapters, pages and volumes logged in each of the last `weeks` weeks (Monday to
  * Sunday), oldest first, the current week last.
  */
 export function weeklyProgress(history, items, weeks = 12, now = new Date()) {
-  const kindOf = new Map(items.map((i) => [String(i.id), PACE_KIND[i.type]]));
+  const kindOf = new Map(items.map((i) => [String(i.id), paceKind(i)]));
   const first = weekStart(now);
   first.setDate(first.getDate() - (weeks - 1) * 7);
   const buckets = Array.from({ length: weeks }, (_, n) => {
     const start = new Date(first);
     start.setDate(first.getDate() + n * 7);
-    return { key: dayKey(start), start, label: WEEK_FMT ? WEEK_FMT.format(start) : dayKey(start), episodes: 0, chapters: 0 };
+    return { key: dayKey(start), start, label: WEEK_FMT ? WEEK_FMT.format(start) : dayKey(start), episodes: 0, chapters: 0, pages: 0, volumes: 0 };
   });
   for (const r of history) {
     const delta = r.to - r.from;
-    const kind = kindOf.get(String(r.itemId));
+    // A book record goes by what it counted then
+    const kind = kindOf.get(String(r.itemId)) && (r.unit || kindOf.get(String(r.itemId)));
     if (!(delta > 0) || !kind) continue;
     const at = new Date(r.at);
     const index = Math.floor((weekStart(at) - first) / (7 * 24 * 60 * 60 * 1000) + 0.5); // DST-safe
     if (index >= 0 && index < weeks) buckets[index][kind] += delta;
   }
-  return buckets.map((b) => ({ ...b, total: b.episodes + b.chapters }));
+  return buckets;
 }
 
 /**
- * Average episodes and chapters a week over the last `span` full weeks (the
+ * Average of each kind a week over the last `span` full weeks (the
  * current week isn't over, so it doesn't count), quiet weeks included.
  */
 export function weeklyPace(weekly, span = 8) {
   const done = weekly.slice(0, -1).slice(-span);
   const avg = (kind) => (done.length ? done.reduce((a, w) => a + w[kind], 0) / done.length : 0);
-  return { episodes: avg('episodes'), chapters: avg('chapters'), weeks: done.length };
+  return { ...Object.fromEntries(PACE_KINDS.map((kind) => [kind, avg(kind)])), weeks: done.length };
 }
 
 /**
  * What's left of the entries in progress with a known end (their total, or
- * for airing shows what's out so far): per kind, and the closest to done.
+ * for airing shows what's out so far): per kind, and the closest to done
+ * (weighed as in the heatmap: 40 pages are closer than 5 episodes).
  */
 export function leftToFinish(items, limit = 4) {
-  const kinds = { episodes: { left: 0, entries: 0 }, chapters: { left: 0, entries: 0 } };
+  const kinds = Object.fromEntries(PACE_KINDS.map((kind) => [kind, { left: 0, entries: 0 }]));
   const open = [];
   for (const item of items) {
-    const kind = PACE_KIND[item.type];
+    const kind = paceKind(item);
     if (item.status !== 'watching' || !kind) continue;
     const end = item.total > 0 ? item.total : item.ongoing && item.released > 0 ? item.released : 0;
     const left = end - (item.current || 0);
@@ -208,7 +212,8 @@ export function leftToFinish(items, limit = 4) {
     kinds[kind].entries += 1;
     open.push({ id: item.id, title: item.title, left, unit: PACE_UNIT[kind], airing: !(item.total > 0) });
   }
-  open.sort((a, b) => a.left - b.left || a.title.localeCompare(b.title));
+  const weight = (e) => e.left * STEP_WEIGHT[e.unit];
+  open.sort((a, b) => weight(a) - weight(b) || a.title.localeCompare(b.title));
   return { ...kinds, closest: open.slice(0, limit) };
 }
 

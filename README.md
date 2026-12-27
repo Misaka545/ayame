@@ -5,10 +5,10 @@ An offline tracker for anime, manga, movies and books. Your library lives on you
 ## Features
 
 **Tracking**
-- Add entries by hand, or search AniList to fill in the title, alias, type, episode/chapter total and cover
+- Add entries by hand, or search for them: AniList fills in the title, alias, type, episode/chapter total and cover, Open Library a book's title, author, pages and cover
 - Progress, status, rating, notes and tags (AniList genres are added for you)
 - Entries complete themselves when progress reaches the total
-- Books count pages, chapters or volumes (your pick, per book), with an optional author and a +10 pages button
+- Books count pages, chapters or volumes (your pick, per book), with an optional author, a +10 pages button, and the page you're on typed straight on the card
 - Movies are simply watched, with a ✓ instead of +1, a rewatch count, the date and the running time
 - Progress history for every entry, plus a daily streak
 - Undo for deletes and progress changes
@@ -41,7 +41,7 @@ Your library is saved only on the devices you use.
 - **Protect it from cleanup:** Settings → Storage → *Protect* asks the browser not to clear the data when disk space runs low. Installed apps usually get this automatically.
 - **Coming from the old cloud version:** open the old (Firebase) version, export your data from Profile, then import the file here.
 
-Only the AniList features use the internet: search sends the title you type, the AniList import sends the username, and the MyAnimeList import can send the list's MyAnimeList ids to look up covers. Nothing else leaves your device.
+Of the library features, only search and list import use the internet: search sends the title you type to AniList, or to Open Library for books, the AniList import sends the username, and the MyAnimeList import can send the list's MyAnimeList ids to look up covers. Nothing else leaves your device.
 
 ## Wi-Fi sync
 
@@ -114,7 +114,7 @@ Releases (version numbers, signing, the CI that builds them, and publishing the 
 - Wails v2 (Go) for the Windows app and its LAN sync server
 - Capacitor 8 for the Android app, with ML Kit barcode scanning
 - framer-motion, Lenis, Blossom Carousel, Tailwind CSS utilities and plain CSS
-- AniList GraphQL API for search and import
+- AniList GraphQL API for search and import, Open Library for books
 
 ## Project structure
 
@@ -143,6 +143,7 @@ src/
     stats.js              Derived statistics for the Stats tab
     tags.js               Tag normalisation and tag counts
     anilist.js            AniList search and import queries
+    openLibrary.js        Open Library book search
     importers.js          MyAnimeList/AniList parsing and merge planning
     sync.js               Device identity, merge-based sync protocol, pairing codes
     syncCrypto.js         Sync encryption (key from the pairing code; matches desktop/synccrypto.go)
