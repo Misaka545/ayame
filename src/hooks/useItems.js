@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  getAllItems, putCovers, putItem, putItemsAndHistory, deleteItem as dbDeleteItem,
+  getAllItems, putCovers, putItem, putItems, putItemsAndHistory, deleteItem as dbDeleteItem,
   getHistoryForItem, putHistory, deleteHistory, subscribe,
 } from '../lib/db';
 import { prepareItemForSave } from '../lib/items';
+import { migrateLegacyType } from '../lib/mediaTypes';
 import { latestRecord, planProgressRecord } from '../lib/history';
 
 const EMPTY = [];
@@ -38,8 +39,20 @@ export function useItems({ alert, showToast }) {
     // Skip while our own writes are in flight; we reload when the queue drains.
     if (pending.current > 0) return;
     getAllItems().then(
-      (items) => {
+      (stored) => {
         if (pending.current > 0) return;
+        // Entries of a type that no longer exists (Magazine) are shown as
+        // their new type and saved that way, so other devices get it too.
+        const migrated = [];
+        const items = stored.map((item) => {
+          const next = migrateLegacyType(item);
+          if (!next) return item;
+          migrated.push(next);
+          return next;
+        });
+        if (migrated.length) {
+          putItems(migrated).catch((err) => console.error('Could not update old entries:', err));
+        }
         itemsRef.current = items;
         setState({ items, loaded: true });
       },

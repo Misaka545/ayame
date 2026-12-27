@@ -13,6 +13,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(LanDiscoveryPlugin.class);
         registerPlugin(HomeWidgetPlugin.class);
         registerPlugin(RemindersPlugin.class);
+        registerPlugin(AppUpdatePlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

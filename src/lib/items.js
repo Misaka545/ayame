@@ -1,5 +1,6 @@
 // Pure helpers for tracker entries: validation, timestamps, filtering, sorting.
 import { hasTag, normalizeTags } from './tags';
+import { MEDIA_TYPES, migrateLegacyType, normalizeType } from './mediaTypes';
 
 export const VALID_STATUSES = ['watching', 'planned', 'completed', 'on-hold', 'dropped'];
 
@@ -13,13 +14,7 @@ export const STATUS_FILTERS = [
   { key: 'dropped', label: 'Dropped' },
 ];
 
-export const TYPE_FILTERS = [
-  { key: 'anime', label: 'Anime' },
-  { key: 'manga', label: 'Manga' },
-  { key: 'movie', label: 'Movie' },
-  { key: 'magazine', label: 'Magazine' },
-  { key: 'book', label: 'Book' },
-];
+export const TYPE_FILTERS = MEDIA_TYPES.map(({ value, label }) => ({ key: value, label }));
 
 /**
  * How to show an entry's progress:
@@ -81,7 +76,7 @@ export function sanitizeImportedItem(raw) {
   // A backup is a snapshot of entries, not sync state: a stray deletedAt would
   // import the entry as already deleted, and the rest belong to this device.
   const { deletedAt: _d, changedAt: _c, receivedFrom: _f, ...fields } = raw;
-  raw = fields;
+  raw = migrateLegacyType(fields) || fields;
 
   // Ids are creation timestamps ("Recently Added" sorts by them); keep a
   // backup's own ids so re-importing replaces instead of duplicating.
@@ -104,7 +99,7 @@ export function sanitizeImportedItem(raw) {
     id,
     title: raw.title.trim(),
     alias: typeof raw.alias === 'string' ? raw.alias.trim() : '',
-    type: typeof raw.type === 'string' && raw.type ? raw.type : 'anime',
+    type: normalizeType(raw.type),
     status: VALID_STATUSES.includes(raw.status) ? raw.status : 'planned',
     current,
     total,

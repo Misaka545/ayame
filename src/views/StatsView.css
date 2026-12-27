@@ -23,23 +23,20 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   grid-template-areas:
     'hero hero ep ch'
-    'hero hero streak avg'
+    'hero hero bk mv'
     'act act act act'
-    'pace pace next next'
-    'month month type type'
+    'next next type type'
     'rate rate tags tags';
   gap: 0.85rem;
 }
 
 .area-hero { grid-area: hero; }
-.area-pace { grid-area: pace; }
 .area-next { grid-area: next; }
 .area-ep { grid-area: ep; }
 .area-ch { grid-area: ch; }
-.area-streak { grid-area: streak; }
-.area-avg { grid-area: avg; }
+.area-bk { grid-area: bk; }
+.area-mv { grid-area: mv; }
 .area-act { grid-area: act; }
-.area-month { grid-area: month; }
 .area-type { grid-area: type; }
 .area-rate { grid-area: rate; }
 .area-tags { grid-area: tags; }
@@ -304,100 +301,6 @@
   text-align: right;
 }
 
-/* ---- monthly column chart ---- */
-.month-chart {
-  position: relative;
-  height: 180px;
-  padding-left: 1.75rem;
-  margin-bottom: 1.4rem;
-}
-
-.month-grid {
-  position: absolute;
-  inset: 0 0 0 1.75rem;
-  pointer-events: none;
-}
-
-.month-gridline {
-  position: absolute;
-  left: 0;
-  right: 0;
-  border-top: 1px dashed var(--border-light);
-}
-
-.month-gridline.baseline {
-  border-top: 1px solid var(--border-focus);
-}
-
-.month-gridline em {
-  position: absolute;
-  right: calc(100% + 0.4rem);
-  top: -0.5rem;
-  color: var(--text-muted);
-  font-size: 0.68rem;
-  font-style: normal;
-  font-variant-numeric: tabular-nums;
-}
-
-.month-bars {
-  position: relative;
-  display: flex;
-  height: 100%;
-  gap: 2px;
-}
-
-.month-col {
-  position: relative;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-/* Full-height hit area per month */
-.month-hit {
-  flex: 1;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  outline: none;
-  border-radius: 4px;
-}
-
-.month-hit:hover,
-.month-hit:focus-visible {
-  background: color-mix(in srgb, var(--viz-mark) 6%, transparent);
-}
-
-.month-bar {
-  position: relative;
-  width: min(28px, 70%);
-  min-height: 3px;
-  border-radius: 4px 4px 0 0;
-  background: var(--viz-mark);
-}
-
-.month-peak {
-  position: absolute;
-  bottom: calc(100% + 0.25rem);
-  left: 50%;
-  transform: translateX(-50%);
-  color: var(--text-primary);
-  font-size: 0.72rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.month-label {
-  position: absolute;
-  top: calc(100% + 0.4rem);
-  left: 0;
-  right: 0;
-  text-align: center;
-  color: var(--text-muted);
-  font-size: 0.68rem;
-}
-
 /* ---- activity heatmap ---- */
 .heatmap-wrap {
   container-type: inline-size;
@@ -541,11 +444,9 @@
     grid-template-areas:
       'hero hero'
       'ep ch'
-      'streak avg'
+      'bk mv'
       'act act'
-      'pace pace'
       'next next'
-      'month month'
       'type rate'
       'tags tags';
   }
@@ -563,11 +464,9 @@
     grid-template-areas:
       'hero hero'
       'ep ch'
-      'streak avg'
+      'bk mv'
       'act act'
-      'pace pace'
       'next next'
-      'month month'
       'type type'
       'rate rate'
       'tags tags';
@@ -577,66 +476,6 @@
     padding: 1rem;
     border-radius: 16px;
   }
-
-  .month-chart {
-    height: 150px;
-  }
-}
-
-/* ---- Weekly progress: stacked episodes/chapters per week ---- */
-.week-chart {
-  margin-bottom: 1.9rem;
-}
-
-/* Every third week is labelled; the label may be wider than its column */
-.week-chart .month-label {
-  overflow: visible;
-  white-space: nowrap;
-}
-
-.week-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  width: min(22px, 70%);
-  min-height: 3px;
-  border-radius: 4px 4px 0 0;
-  overflow: hidden;
-}
-
-.week-seg {
-  flex-basis: 0;
-  min-height: 2px;
-}
-
-.week-ep {
-  background: var(--viz-mark);
-}
-
-.week-ch {
-  background: color-mix(in srgb, var(--viz-mark) 45%, var(--bg-card));
-}
-
-.week-legend {
-  display: flex;
-  gap: 1rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  color: var(--text-muted);
-  font-size: 0.75rem;
-}
-
-.week-legend li {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.week-swatch {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
 }
 
 /* ---- Left to finish ---- */

@@ -1,11 +1,11 @@
 import { useEffect } from 'react';
-import { checkForUpdate, getUpdateState, markUpdateNotified, newerRelease } from '../lib/updates';
+import { checkForUpdate, getUpdateState, installUpdate, markUpdateNotified, newerRelease } from '../lib/updates';
 import { openExternal } from '../lib/platform';
 
 /**
  * Checks for a newer Ayame when the app opens and comes back to the
  * foreground (updates.js keeps it to once a day), and says so once per
- * version with a button to the release page. Settings › About shows it too.
+ * version with a button that downloads and installs it. Settings › About shows it too.
  */
 export function useUpdateCheck({ showToast }) {
   useEffect(() => {
@@ -22,8 +22,18 @@ export function useUpdateCheck({ showToast }) {
           await markUpdateNotified(release.version);
           showToast({
             message: `Ayame ${release.version} is out`,
-            actionLabel: 'Get it',
-            onAction: () => openExternal(release.url),
+            actionLabel: 'Update',
+            onAction: () => {
+              showToast({ message: `Downloading Ayame ${release.version}…`, duration: 8000 });
+              installUpdate(release.version).catch((err) => {
+                showToast({
+                  message: err.needsPermission ? 'Allow Ayame to install updates, then try again' : 'Couldn’t update Ayame',
+                  actionLabel: 'Release page',
+                  onAction: () => openExternal(release.url),
+                  duration: 10000,
+                });
+              });
+            },
             duration: 10000,
           });
         }

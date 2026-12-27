@@ -11,6 +11,7 @@ query ($search: String, $perPage: Int) {
       type
       format
       episodes
+      duration
       chapters
       volumes
       status
@@ -19,7 +20,7 @@ query ($search: String, $perPage: Int) {
       startDate { year }
       title { romaji english }
       genres
-      coverImage { large }
+      coverImage { large extraLarge }
       siteUrl
     }
   }
@@ -48,17 +49,39 @@ const FORMAT_LABELS = {
   ONE_SHOT: 'One Shot',
 };
 
+// AniList's cover sizes are folders in its CDN address:
+// …/media/anime/cover/{small|medium|large}/bx123-abc.jpg
+// (the API's medium/large/extraLarge: about 100, 230 and 460 px wide).
+const CDN_COVER = /^(https:\/\/s\d+\.anilist\.co\/file\/anilistcdn\/media\/(?:anime|manga)\/cover\/)(small|medium|large)(\/)/;
+
+/**
+ * The same AniList cover in another size ('small', 'medium' or 'large', the
+ * biggest there is). Other addresses come back unchanged. Entries added
+ * before covers were taken at the biggest size show it this way too.
+ */
+export function anilistCoverSize(url, size) {
+  return typeof url === 'string' ? url.replace(CDN_COVER, `$1${size}$3`) : url;
+}
+
 // Map an AniList media object onto this app's entry fields.
 export function toEntryFields(media) {
   const isAnime = media.type === 'ANIME';
   let type;
   let total;
-  if (isAnime) {
-    type = media.format === 'MOVIE' ? 'movie' : 'anime';
+  let extra = {};
+  if (isAnime && media.format === 'MOVIE') {
+    // Movies aren't counted, just watched; keep how long they run
+    type = 'movie';
+    total = null;
+    const runtime = (media.duration || 0) * Math.max(1, media.episodes || 1);
+    if (runtime > 0) extra = { runtime };
+  } else if (isAnime) {
+    type = 'anime';
     total = media.episodes;
   } else if (media.format === 'NOVEL') {
     type = 'book';
     total = media.volumes || media.chapters;
+    extra = { bookUnit: media.volumes ? 'volumes' : 'chapters' };
   } else {
     type = 'manga';
     total = media.chapters;
@@ -72,7 +95,7 @@ export function toEntryFields(media) {
   const knownTotal = total && total > 0 ? total : null;
   // Still coming out and no final count yet: track it as "releasing", with
   // the number aired so far when AniList knows it (next episode - 1).
-  const releasing = media.status === 'RELEASING' && !knownTotal;
+  const releasing = type !== 'movie' && media.status === 'RELEASING' && !knownTotal;
   const airedSoFar = media.nextAiringEpisode?.episode > 1 ? media.nextAiringEpisode.episode - 1 : null;
 
   return {
@@ -82,9 +105,10 @@ export function toEntryFields(media) {
     total: knownTotal,
     ongoing: releasing,
     released: releasing ? airedSoFar : null,
-    coverUrl: media.coverImage?.large || '',
+    coverUrl: media.coverImage?.extraLarge || media.coverImage?.large || '',
     // AniList genres make a good starting set of tags
     tags: (media.genres || []).slice(0, 5),
+    ...extra,
     anilistId: media.id,
     anilistUrl: media.siteUrl || `https://anilist.co/${isAnime ? 'anime' : 'manga'}/${media.id}`,
   };
@@ -161,13 +185,14 @@ const MEDIA_FIELDS = `
   type
   format
   episodes
+  duration
   chapters
   volumes
   status
   nextAiringEpisode { episode }
   title { romaji english }
   genres
-  coverImage { large }
+  coverImage { large extraLarge }
   siteUrl
 `;
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { getCoverBlob, subscribe, touchCover } from '../lib/db';
 import { holdCover, releaseCover, requestCover } from '../lib/coverCache';
 import { isCoverHash } from '../lib/sha256';
+import { anilistCoverSize } from '../lib/anilist';
 
 // Custom covers are shown through object URLs of their stored Blobs. Each
 // is loaded when a card or carousel needs it, shared by everything showing
@@ -69,7 +70,8 @@ export const hasCover = (item) => !!(item?.coverUrl || isCoverHash(item?.coverRe
  * by itself once a sync brings it).
  */
 export function useCoverSrc(item, active = true) {
-  const direct = item?.coverUrl || null;
+  // AniList covers at their biggest size, also for entries added before
+  const direct = item?.coverUrl ? anilistCoverSize(item.coverUrl, 'large') : null;
   const hash = !direct && active && isCoverHash(item?.coverRef) ? item.coverRef : null;
   const [state, setState] = useState({ hash: null, url: null });
   const [attempt, setAttempt] = useState(0);

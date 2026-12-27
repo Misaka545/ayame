@@ -7,44 +7,67 @@ import { formatRelativeTime } from '../lib/history';
 import { normalizeTags } from '../lib/tags';
 import { parseLength, progressInfo } from '../lib/items';
 import TotalField from './TotalField';
+import { BookFields, RuntimeField, TypePicker } from './TypeFields';
+import {
+  bookUnitOf, formatRuntime, isMovie, parseRuntime, statusLabel, statusesFor, timesWatched, typeLabel as labelOfType, unitsFor,
+} from '../lib/mediaTypes';
 import { openExternal } from '../lib/platform';
 import { useCoverColor } from '../lib/coverColor';
 import { hasCover, useCoverSrc, useNearViewport } from '../hooks/useCoverSrc';
-import { ExternalLink, Pencil, Trash2 } from 'lucide-react';
+import { Check, ExternalLink, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import { CloseIcon } from './icons';
 import TagInput from './TagInput';
 import './EntryForm.css'; // shared form fields and chips
 import './TrackerItem.css';
 
-const MEDIA_TYPES = [
-  { value: 'anime', label: 'Anime' },
-  { value: 'manga', label: 'Manga' },
-  { value: 'movie', label: 'Movie' },
-  { value: 'magazine', label: 'Magazine' },
-  { value: 'book', label: 'Book' },
-];
-const READ_TYPES = ['manga', 'magazine', 'book'];
-
-// Unit shown next to progress numbers: [short, long]
-const UNITS = {
-  anime: ['ep', 'episodes'],
-  manga: ['ch', 'chapters'],
-  magazine: ['iss', 'issues'],
-  book: ['vol', 'volumes'],
-  movie: ['', 'parts'],
-};
-
 const STATUS_ORDER = ['watching', 'planned', 'completed', 'on-hold', 'dropped'];
 
-function statusLabel(status, isRead) {
-  switch (status) {
-    case 'watching': return isRead ? 'Reading' : 'Watching';
-    case 'planned': return isRead ? 'Plan to read' : 'Plan to watch';
-    case 'completed': return 'Completed';
-    case 'on-hold': return 'On hold';
-    case 'dropped': return 'Dropped';
-    default: return 'Watching';
+// A movie's one button: mark it watched, then count each time it's watched again.
+function movieStep(item, delta) {
+  const times = timesWatched(item);
+  if (delta > 0) {
+    return times ? { ...item, rewatches: (item.rewatches || 0) + 1 } : { ...item, status: 'completed', rewatches: 0 };
   }
+  if (times > 1) return { ...item, rewatches: times - 2 };
+  if (times === 1) return { ...item, status: 'planned', rewatches: 0 };
+  return null;
+}
+
+function MovieButton({ item, onUpdate, large = false }) {
+  const watched = timesWatched(item) > 0;
+  return (
+    <div className={`stepper movie-stepper ${large ? 'stepper-large' : ''}`} onClick={(e) => e.stopPropagation()}>
+      {large && (
+        <button type="button" onClick={() => onUpdate(movieStep(item, -1))} disabled={!watched} aria-label={timesWatched(item) > 1 ? 'One time less' : 'Not watched'}>
+          <StepGlyph />
+        </button>
+      )}
+      <button
+        type="button"
+        className={watched ? '' : 'movie-mark'}
+        onClick={() => onUpdate(movieStep(item, 1))}
+        aria-label={watched ? 'Watched it again' : 'Mark as watched'}
+        title={watched ? 'Watched it again' : 'Mark as watched'}
+      >
+        {watched ? <RotateCcw size={large ? 17 : 15} strokeWidth={2} aria-hidden="true" /> : <Check size={large ? 18 : 16} strokeWidth={2.2} aria-hidden="true" />}
+      </button>
+    </div>
+  );
+}
+
+// The movie version of a card's progress line
+function MovieLine({ item }) {
+  const times = timesWatched(item);
+  const runtime = formatRuntime(item.runtime);
+  return (
+    <div className="progress-line">
+      <span className="progress-count">
+        {times ? <strong>Watched</strong> : <span className="progress-total">Not watched yet</span>}
+        {times > 1 && <span className="progress-total"> ×{times}</span>}
+        {runtime && <span className="progress-unit"> · {runtime}</span>}
+      </span>
+    </div>
+  );
 }
 
 const formatDate = (iso) =>
@@ -111,6 +134,12 @@ function Stepper({ item, onStep, large = false }) {
       <button type="button" onClick={() => onStep(1)} disabled={atMax} aria-label="One more">
         <StepGlyph plus />
       </button>
+      {/* Pages go by fast: a bigger step for books counted in pages */}
+      {item.type === 'book' && bookUnitOf(item) === 'pages' && (
+        <button type="button" className="step-ten" onClick={() => onStep(10)} disabled={atMax} aria-label="Ten pages more">
+          +10
+        </button>
+      )}
     </div>
   );
 }
@@ -119,9 +148,9 @@ function TrackerItem({ item, onUpdate, onDelete, tagSuggestions = [] }) {
   const [mode, setMode] = useState(null); // null | 'view' | 'edit'
   const isOpen = mode !== null;
 
-  const typeLabel = MEDIA_TYPES.find((t) => t.value === item.type)?.label || 'Anime';
-  const isRead = READ_TYPES.includes(item.type);
-  const [unitShort, unitLong] = UNITS[item.type] || UNITS.anime;
+  const typeLabel = labelOfType(item.type);
+  const movie = isMovie(item);
+  const { short: unitShort, long: unitLong } = unitsFor(item);
   const info = progressInfo(item);
   const progress = info.pct ?? 0;
   const status = STATUS_ORDER.includes(item.status) ? item.status : 'watching';
@@ -183,6 +212,7 @@ function TrackerItem({ item, onUpdate, onDelete, tagSuggestions = [] }) {
   };
 
   const openCard = () => setMode('view');
+  const updateMovie = (next) => next && onUpdate(next);
 
   return (
     <>
@@ -197,13 +227,17 @@ function TrackerItem({ item, onUpdate, onDelete, tagSuggestions = [] }) {
           }
         }}
         tabIndex={0}
-        aria-label={`${item.title}, ${statusLabel(status, isRead)}, ${item.current}${info.denom ? ` of ${info.denom}${info.released ? ' so far' : ''}` : ''} ${unitLong}`}
+        aria-label={
+          movie
+            ? `${item.title}, ${statusLabel(status, item.type)}${timesWatched(item) > 1 ? `, ${timesWatched(item)} times` : ''}`
+            : `${item.title}, ${statusLabel(status, item.type)}, ${item.current}${info.denom ? ` of ${info.denom}${info.released ? ' so far' : ''}` : ''} ${unitLong}`
+        }
       >
         <Cover item={item} className="lib-card-cover" lazy />
 
         <div className="lib-card-body">
           <div className="lib-card-meta">
-            <span className="status-label"><span className="status-dot" />{statusLabel(status, isRead)}</span>
+            <span className="status-label"><span className="status-dot" />{statusLabel(status, item.type)}</span>
             <span className="meta-sep" aria-hidden="true">·</span>
             <span>{typeLabel}</span>
             {item.rating > 0 && (
@@ -218,6 +252,7 @@ function TrackerItem({ item, onUpdate, onDelete, tagSuggestions = [] }) {
           {/* Whatever doesn't fit is clipped here, so cards never grow */}
           <div className="lib-card-extra">
             {item.alias && <p className="lib-card-alias" title={item.alias}>{item.alias}</p>}
+            {item.author && <p className="lib-card-alias" title={item.author}>{item.author}</p>}
             {item.tags?.length > 0 && (
               <ul className="lib-card-tags" aria-label="Tags">
                 {item.tags.slice(0, 3).map((t) => <li key={t}>{t}</li>)}
@@ -226,6 +261,14 @@ function TrackerItem({ item, onUpdate, onDelete, tagSuggestions = [] }) {
             )}
           </div>
 
+          {movie ? (
+            <div className="lib-card-progress">
+              <div className="lib-card-progress-text">
+                <MovieLine item={item} />
+              </div>
+              <MovieButton item={item} onUpdate={updateMovie} />
+            </div>
+          ) : (
           <div className="lib-card-progress">
             <div className="lib-card-progress-text">
               <div className="progress-line">
@@ -242,6 +285,7 @@ function TrackerItem({ item, onUpdate, onDelete, tagSuggestions = [] }) {
             </div>
             <Stepper item={item} onStep={step} />
           </div>
+          )}
         </div>
       </article>
 
@@ -268,13 +312,13 @@ function TrackerItem({ item, onUpdate, onDelete, tagSuggestions = [] }) {
               <DetailPanel
                 item={item}
                 status={status}
-                isRead={isRead}
                 typeLabel={typeLabel}
                 unitLong={unitLong}
                 progress={progress}
                 info={info}
                 onUpdate={onUpdate}
                 onStep={step}
+                onMovie={updateMovie}
                 onClose={close}
                 onEdit={() => setMode('edit')}
                 onDelete={() => {
@@ -291,7 +335,9 @@ function TrackerItem({ item, onUpdate, onDelete, tagSuggestions = [] }) {
   );
 }
 
-function DetailPanel({ item, status, isRead, typeLabel, unitLong, progress, info, onUpdate, onStep, onClose, onEdit, onDelete }) {
+function DetailPanel({ item, status, typeLabel, unitLong, progress, info, onUpdate, onStep, onMovie, onClose, onEdit, onDelete }) {
+  const movie = isMovie(item);
+  const times = timesWatched(item);
   const [notes, setNotes] = useState(item.notes || '');
   const [savedNotes, setSavedNotes] = useState(item.notes || '');
   // Follow changes made elsewhere (another device, undo)
@@ -327,17 +373,20 @@ function DetailPanel({ item, status, isRead, typeLabel, unitLong, progress, info
   };
 
   const remaining = info.total ? Math.max(0, info.total - item.current) : null;
-  const lengthText = info.total
-    ? `${info.total} ${unitLong}`
-    : info.ongoing
-      ? info.released ? `${info.released}+ so far` : 'Still releasing'
-      : 'Not set';
+  const lengthText = movie
+    ? formatRuntime(item.runtime) || 'Not set'
+    : info.total
+      ? `${info.total} ${unitLong}`
+      : info.ongoing
+        ? info.released ? `${info.released}+ so far` : 'Still releasing'
+        : 'Not set';
   const details = [
     ['Type', typeLabel],
-    ['Length', lengthText],
+    ['Author', item.type === 'book' ? item.author : null],
+    [movie ? 'Running time' : 'Length', lengthText],
     ['Added', formatDate(item.createdAt)],
     ['Started', formatDate(item.startedAt)],
-    ['Finished', formatDate(item.completedAt)],
+    [movie ? 'Watched' : 'Finished', formatDate(item.completedAt)],
     ['Last updated', item.updatedAt ? formatRelativeTime(item.updatedAt) : null],
   ].filter(([, v]) => v);
 
@@ -361,16 +410,21 @@ function DetailPanel({ item, status, isRead, typeLabel, unitLong, progress, info
                 <span className="media-chip">{typeLabel}</span>
                 <span className={`media-chip status-${status}`}>
                   <span className="status-dot" />
-                  {statusLabel(status, isRead)}
+                  {statusLabel(status, item.type)}
                 </span>
                 {info.ongoing && <span className="media-chip">Releasing</span>}
               </div>
               <h2 className="detail-title media-title" id={`detail-title-${item.id}`}>{item.title}</h2>
               {item.alias && <p className="media-alias">{item.alias}</p>}
+              {item.type === 'book' && item.author && <p className="media-alias">by {item.author}</p>}
               <dl className="media-quick">
                 <div>
-                  <dt>Progress</dt>
-                  <dd>{item.current}{info.denom && <span> / {info.denom}{info.released ? '+' : ''}</span>}</dd>
+                  <dt>{movie ? 'Watched' : 'Progress'}</dt>
+                  <dd>
+                    {movie
+                      ? times ? <>{times}<span> {times === 1 ? 'time' : 'times'}</span></> : '—'
+                      : <>{item.current}{info.denom && <span> / {info.denom}{info.released ? '+' : ''}</span>}</>}
+                  </dd>
                 </div>
                 <div>
                   <dt>Rating</dt>
@@ -411,6 +465,22 @@ function DetailPanel({ item, status, isRead, typeLabel, unitLong, progress, info
 
         <div className="media-body">
           <div className="media-main">
+            {movie ? (
+            <section className="detail-progress" aria-label="Watched">
+              <div className="detail-progress-top">
+                <div className="detail-count">
+                  <span className="detail-count-value static">{times}</span>
+                  <span className="detail-count-total">{times === 1 ? 'time watched' : 'times watched'}</span>
+                </div>
+                <MovieButton item={item} onUpdate={onMovie} large />
+              </div>
+              <p className="detail-progress-note">
+                {times
+                  ? `Watched ${formatDate(item.completedAt) || ''}${item.runtime ? ` · ${formatRuntime(item.runtime * times)} in all` : ''}`.replace(/ +·/, ' ·')
+                  : 'Not watched yet. Tap ✓ once you have.'}
+              </p>
+            </section>
+            ) : (
             <section className="detail-progress" aria-label="Progress">
               <div className="detail-progress-top">
                 <div className="detail-count">
@@ -470,21 +540,22 @@ function DetailPanel({ item, status, isRead, typeLabel, unitLong, progress, info
                 )}
               </p>
             </section>
+            )}
 
             <section className="detail-section">
               <h3 className="detail-label">Status</h3>
               <div className="detail-status" role="radiogroup" aria-label="Status">
-                {STATUS_ORDER.map((key) => (
+                {STATUS_ORDER.filter((key) => statusesFor(item.type).includes(key) || key === status).map((key) => (
                   <button
                     key={key}
                     type="button"
                     role="radio"
                     aria-checked={status === key}
                     className={`detail-status-btn status-${key} ${status === key ? 'active' : ''}`}
-                    onClick={() => onUpdate({ ...item, status: key })}
+                    onClick={() => onUpdate({ ...item, status: key, ...(movie && key !== 'completed' ? { rewatches: 0 } : {}) })}
                   >
                     <span className="status-dot" />
-                    {statusLabel(key, isRead)}
+                    {statusLabel(key, item.type)}
                   </button>
                 ))}
               </div>
@@ -577,6 +648,9 @@ function EditPanel({ item, tagSuggestions, onCancel, onSave }) {
   const [total, setTotal] = useState(item.total ? String(item.total) : '');
   const [ongoing, setOngoing] = useState(!item.total && !!item.ongoing);
   const [released, setReleased] = useState(item.released ? String(item.released) : '');
+  const [bookUnit, setBookUnit] = useState(bookUnitOf(item));
+  const [author, setAuthor] = useState(item.author || '');
+  const [runtime, setRuntime] = useState(item.runtime ? String(item.runtime) : '');
   // A web or newly chosen cover (coverUrl) or the stored custom one (coverRef)
   const [cover, setCover] = useState({ coverUrl: item.coverUrl || '', coverRef: item.coverRef || null });
   const coverSrc = useCoverSrc(cover);
@@ -591,12 +665,17 @@ function EditPanel({ item, tagSuggestions, onCancel, onSave }) {
 
   const save = () => {
     if (!title.trim()) return;
-    const length = parseLength({ ongoing, total, released });
+    const movie = type === 'movie';
+    const length = movie ? { total: null, ongoing: false, released: null } : parseLength({ ongoing, total, released });
     onSave({
       title: title.trim(),
       alias: alias.trim(),
       type,
       ...length,
+      ...(type === 'book' ? { bookUnit, author: author.trim() } : {}),
+      ...(movie ? { runtime: parseRuntime(runtime), rewatches: item.rewatches || 0 } : {}),
+      // A movie can't be "in progress"
+      ...(movie && !statusesFor('movie').includes(item.status) ? { status: 'planned' } : {}),
       current: length.total ? Math.min(item.current || 0, length.total) : item.current,
       coverUrl: cover.coverUrl.trim(),
       coverRef: cover.coverRef || undefined,
@@ -648,33 +727,25 @@ function EditPanel({ item, tagSuggestions, onCancel, onSave }) {
           <button type="button" className="edit-link" onClick={() => setCover({ coverUrl: '', coverRef: null })}>Remove cover</button>
         )}
 
-        <div className="form-group">
-          <span className="elegant-label">Type</span>
-          <div className="status-pills" role="radiogroup" aria-label="Type">
-            {MEDIA_TYPES.map((t) => (
-              <button
-                key={t.value}
-                type="button"
-                role="radio"
-                aria-checked={type === t.value}
-                className={`status-pill-btn ${type === t.value ? 'active' : ''}`}
-                onClick={() => setType(t.value)}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <TypePicker type={type} onChange={setType} />
 
-        <TotalField
-          unitLong={UNITS[type]?.[1] || 'episodes'}
-          ongoing={ongoing}
-          onOngoingChange={setOngoing}
-          total={total}
-          onTotalChange={setTotal}
-          released={released}
-          onReleasedChange={setReleased}
-        />
+        {type === 'book' && (
+          <BookFields unit={bookUnit} onUnitChange={setBookUnit} author={author} onAuthorChange={setAuthor} />
+        )}
+
+        {type === 'movie' ? (
+          <RuntimeField value={runtime} onChange={setRuntime} />
+        ) : (
+          <TotalField
+            unitLong={unitsFor({ type, bookUnit }).long}
+            ongoing={ongoing}
+            onOngoingChange={setOngoing}
+            total={total}
+            onTotalChange={setTotal}
+            released={released}
+            onReleasedChange={setReleased}
+          />
+        )}
 
         <div className="form-group">
           <span className="elegant-label">Tags</span>

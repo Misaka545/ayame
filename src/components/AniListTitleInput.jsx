@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { searchAniList, describeMedia, toEntryFields } from '../lib/anilist';
+import { anilistCoverSize, searchAniList, describeMedia, toEntryFields } from '../lib/anilist';
 import './AniListTitleInput.css';
 
 const DEBOUNCE_MS = 450;
@@ -133,7 +133,7 @@ export default function AniListTitleInput({ value, onChange, onSelect, inputId, 
                     onClick={() => pick(media)}
                   >
                     {fields.coverUrl ? (
-                      <img src={fields.coverUrl} alt="" className="anilist-thumb" loading="lazy" />
+                      <img src={anilistCoverSize(fields.coverUrl, 'medium')} alt="" className="anilist-thumb" loading="lazy" />
                     ) : (
                       <div className="anilist-thumb anilist-thumb-empty" />
                     )}

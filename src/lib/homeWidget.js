@@ -4,15 +4,17 @@
 // back as steps to apply when the app opens.
 import { registerPlugin } from '@capacitor/core';
 import { isNativeApp } from './platform';
+import { isMovie, unitsFor } from './mediaTypes';
+import { coverKey, widgetCover } from './widgetCovers';
 
 const HomeWidget = registerPlugin('HomeWidget');
 const ROWS = 4;
-const UNITS = { anime: 'ep', manga: 'ch', magazine: 'iss', book: 'vol', movie: '' };
 
 /** What the widget shows, from the library. */
 export function widgetEntries(items) {
   return items
-    .filter((i) => i.status === 'watching')
+    // Movies have nothing to count up
+    .filter((i) => i.status === 'watching' && !isMovie(i))
     .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
     .slice(0, ROWS)
     .map((i) => ({
@@ -21,7 +23,8 @@ export function widgetEntries(items) {
       current: i.current || 0,
       total: i.total > 0 ? i.total : 0,
       released: !(i.total > 0) && i.ongoing && i.released > 0 ? i.released : 0,
-      unit: UNITS[i.type] ?? 'ep',
+      unit: unitsFor(i).short,
+      cover: coverKey(i),
     }));
 }
 
@@ -38,6 +41,7 @@ export function applyWidgetSteps(item, n) {
 }
 
 let lastSent = '';
+const sentCovers = new Map(); // entry id -> cover key the widget has
 
 export async function updateHomeWidget(items) {
   if (!isNativeApp()) return;
@@ -45,7 +49,18 @@ export async function updateHomeWidget(items) {
   const key = JSON.stringify(entries);
   if (key === lastSent) return;
   lastSent = key;
-  await HomeWidget.update({ entries });
+  // Only covers the widget doesn't have yet; the rest stay as they are
+  const covers = {};
+  for (const entry of entries) {
+    if (sentCovers.get(entry.id) === entry.cover) continue;
+    const item = items.find((i) => String(i.id) === entry.id);
+    covers[entry.id] = item ? await widgetCover(item) : '';
+  }
+  await HomeWidget.update({ entries, covers });
+  for (const id of sentCovers.keys()) {
+    if (!entries.some((e) => e.id === id)) sentCovers.delete(id);
+  }
+  for (const entry of entries) sentCovers.set(entry.id, entry.cover);
 }
 
 /** +1 taps made on the widget since last asked: [[id, n]]. */

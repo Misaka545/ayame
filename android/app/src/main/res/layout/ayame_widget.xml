@@ -1,15 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Home-screen widget (AyameWidget.java): up to four entries in progress,
-     following Android's "action list" widget layout. The root's id lets
-     Android 12+ launchers round it to match other widgets. -->
+<!-- Home-screen widget (AyameWidget.java), list: up to four entries in
+     progress, each with its cover, how far along it is and +1. The root's
+     id lets Android 12+ launchers round it to match other widgets. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     style="@style/WidgetRoot">
-
-    <LinearLayout style="@style/WidgetHeader">
-        <ImageView style="@style/WidgetIcon" />
-        <TextView style="@style/WidgetHeading" />
-    </LinearLayout>
 
     <TextView
         android:id="@+id/widget_empty"
@@ -26,6 +21,10 @@
         android:id="@+id/widget_row_0"
         style="@style/WidgetRow"
         android:visibility="gone">
+        <FrameLayout style="@style/WidgetThumbFrame">
+            <TextView android:id="@+id/widget_letter_0" style="@style/WidgetLetter" />
+            <ImageView android:id="@+id/widget_cover_0" style="@style/WidgetThumb" />
+        </FrameLayout>
         <LinearLayout style="@style/WidgetRowText">
             <TextView android:id="@+id/widget_title_0" style="@style/WidgetTitle" />
             <TextView android:id="@+id/widget_count_0" style="@style/WidgetCount" />
@@ -38,6 +37,10 @@
         android:id="@+id/widget_row_1"
         style="@style/WidgetRow"
         android:visibility="gone">
+        <FrameLayout style="@style/WidgetThumbFrame">
+            <TextView android:id="@+id/widget_letter_1" style="@style/WidgetLetter" />
+            <ImageView android:id="@+id/widget_cover_1" style="@style/WidgetThumb" />
+        </FrameLayout>
         <LinearLayout style="@style/WidgetRowText">
             <TextView android:id="@+id/widget_title_1" style="@style/WidgetTitle" />
             <TextView android:id="@+id/widget_count_1" style="@style/WidgetCount" />
@@ -50,6 +53,10 @@
         android:id="@+id/widget_row_2"
         style="@style/WidgetRow"
         android:visibility="gone">
+        <FrameLayout style="@style/WidgetThumbFrame">
+            <TextView android:id="@+id/widget_letter_2" style="@style/WidgetLetter" />
+            <ImageView android:id="@+id/widget_cover_2" style="@style/WidgetThumb" />
+        </FrameLayout>
         <LinearLayout style="@style/WidgetRowText">
             <TextView android:id="@+id/widget_title_2" style="@style/WidgetTitle" />
             <TextView android:id="@+id/widget_count_2" style="@style/WidgetCount" />
@@ -62,6 +69,10 @@
         android:id="@+id/widget_row_3"
         style="@style/WidgetRow"
         android:visibility="gone">
+        <FrameLayout style="@style/WidgetThumbFrame">
+            <TextView android:id="@+id/widget_letter_3" style="@style/WidgetLetter" />
+            <ImageView android:id="@+id/widget_cover_3" style="@style/WidgetThumb" />
+        </FrameLayout>
         <LinearLayout style="@style/WidgetRowText">
             <TextView android:id="@+id/widget_title_3" style="@style/WidgetTitle" />
             <TextView android:id="@+id/widget_count_3" style="@style/WidgetCount" />

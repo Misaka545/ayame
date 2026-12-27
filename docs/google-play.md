@@ -18,7 +18,7 @@ Already in line with Play's rules (December 2026):
 - targets API 36 (Play wants 35 or newer)
 - the only native libraries (CameraX's) are aligned for 16 KB pages
 - no restricted permissions: no exact alarms, no background location, no
-  storage access, no SMS or call log
+  storage access, no SMS or call log, apart from the one below
 
 ## Before the first upload
 
@@ -26,6 +26,10 @@ Already in line with Play's rules (December 2026):
    app to point people to updates from elsewhere, and Ayame's update check
    (`src/lib/updates.js`) links to the GitHub release. It has to stay quiet
    when Play installed the app (installer `com.android.vending`).
+   The same goes for installing updates: remove the
+   `REQUEST_INSTALL_PACKAGES` permission from `AndroidManifest.xml` and
+   `AppUpdatePlugin` from `MainActivity.java` for the Play build. Play only
+   allows that permission for apps whose main purpose is installing apps.
 2. **Use Play App Signing** with the existing release key as the *upload
    key*. Play then signs what it ships with its own key.
 3. **Add Play's signing certificate to Google sign-in.** Google Drive backup

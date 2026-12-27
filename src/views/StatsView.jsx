@@ -6,7 +6,6 @@ import {
   summarize,
   countBy,
   ratingDistribution,
-  completionsByMonth,
   activityGrid,
   streakSummary,
   leftToFinish,
@@ -14,7 +13,8 @@ import {
   weeklyProgress,
   weeksToFinish,
 } from '../lib/stats';
-import { BookOpen, Flame, Star, Tv } from 'lucide-react';
+import { BookOpen, Clapperboard, Library, Tv } from 'lucide-react';
+import { formatRuntime } from '../lib/mediaTypes';
 import { collectTags } from '../lib/tags';
 import './StatsView.css';
 
@@ -28,7 +28,7 @@ function useTooltip() {
   const [tip, setTip] = useState(null);
   const show = (e, content) => {
     // Anchor to the visible mark (e.g. the bar), not its taller hit area
-    const anchor = e.currentTarget.querySelector('.month-bar, .bar-fill') || e.currentTarget;
+    const anchor = e.currentTarget.querySelector('.bar-fill') || e.currentTarget;
     const r = anchor.getBoundingClientRect();
     // Flip below the mark when there's no room above (sticky header ~60px)
     const below = r.top < 140;
@@ -55,7 +55,7 @@ function useTooltip() {
 // ---- building blocks ----
 
 // One icon family (Lucide), one size and stroke, so tiles look alike
-const ICONS = { play: Tv, book: BookOpen, flame: Flame, star: Star };
+const ICONS = { play: Tv, book: BookOpen, books: Library, movie: Clapperboard };
 
 // A single-number tile: icon, label, headline value, one line of context
 function KpiTile({ area, icon, label, value, sub }) {
@@ -148,106 +148,6 @@ function BarList({ rows, total, tooltip, unit = 'entries' }) {
         );
       })}
     </ul>
-  );
-}
-
-function MonthlyChart({ data, tooltip }) {
-  const max = Math.max(...data.map((d) => d.value));
-  const peak = max > 0 ? data.reduce((best, d) => (d.value > best.value ? d : best), data[0]) : null;
-  const scaleMax = Math.max(1, max);
-
-  return (
-    <>
-      <div className="month-chart" aria-hidden="true">
-        <div className="month-grid">
-          <span className="month-gridline" style={{ bottom: '100%' }}><em>{scaleMax}</em></span>
-          <span className="month-gridline baseline" style={{ bottom: 0 }}><em>0</em></span>
-        </div>
-        <div className="month-bars">
-          {data.map((d) => (
-            <div key={d.key} className="month-col">
-              <div
-                className="month-hit"
-                {...tooltip.bind(
-                  <>
-                    <strong>{d.label} {d.year}</strong>
-                    <span>{d.value} completed</span>
-                    {d.titles.slice(0, 3).map((t) => <span key={t} className="tip-muted">{t}</span>)}
-                    {d.titles.length > 3 && <span className="tip-muted">+{d.titles.length - 3} more</span>}
-                  </>
-                )}
-              >
-                {d.value > 0 && (
-                  <div className="month-bar" style={{ height: `${(d.value / scaleMax) * 100}%` }}>
-                    {peak === d && <span className="month-peak">{d.value}</span>}
-                  </div>
-                )}
-              </div>
-              <span className="month-label">{d.label}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-      <table className="sr-only">
-        <caption>Entries completed per month</caption>
-        <thead><tr><th>Month</th><th>Completed</th></tr></thead>
-        <tbody>
-          {data.map((d) => <tr key={d.key}><td>{d.label} {d.year}</td><td>{d.value}</td></tr>)}
-        </tbody>
-      </table>
-    </>
-  );
-}
-
-// Episodes and chapters a week, stacked: episodes solid, chapters lighter,
-// named in the legend and the tooltip, not by colour alone.
-function WeeklyChart({ weeks, tooltip }) {
-  const max = Math.max(1, ...weeks.map((w) => w.total));
-  const fmt = (n) => NUMBER_FMT.format(n);
-  return (
-    <>
-      <div className="month-chart week-chart" aria-hidden="true">
-        <div className="month-grid">
-          <span className="month-gridline" style={{ bottom: '100%' }}><em>{fmt(max)}</em></span>
-          <span className="month-gridline baseline" style={{ bottom: 0 }}><em>0</em></span>
-        </div>
-        <div className="month-bars">
-          {weeks.map((w, i) => (
-            <div key={w.key} className="month-col">
-              <div
-                className="month-hit"
-                {...tooltip.bind(
-                  <>
-                    <strong>Week of {w.label}{i === weeks.length - 1 ? ' (so far)' : ''}</strong>
-                    <span>{fmt(w.episodes)} episodes</span>
-                    <span>{fmt(w.chapters)} chapters</span>
-                  </>
-                )}
-              >
-                {w.total > 0 && (
-                  <div className="week-stack" style={{ height: `${(w.total / max) * 100}%` }}>
-                    {w.chapters > 0 && <span className="week-seg week-ch" style={{ flexGrow: w.chapters }} />}
-                    {w.episodes > 0 && <span className="week-seg week-ep" style={{ flexGrow: w.episodes }} />}
-                  </div>
-                )}
-              </div>
-              <span className="month-label">{i % 3 === 0 ? w.label : ''}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-      <ul className="week-legend" aria-hidden="true">
-        <li><span className="week-swatch week-ep" />Episodes</li>
-        <li><span className="week-swatch week-ch" />Chapters</li>
-      </ul>
-      <table className="sr-only">
-        <caption>Episodes and chapters per week</caption>
-        <thead><tr><th>Week of</th><th>Episodes</th><th>Chapters</th></tr></thead>
-        <tbody>
-          {weeks.map((w) => <tr key={w.key}><td>{w.label}</td><td>{w.episodes}</td><td>{w.chapters}</td></tr>)}
-        </tbody>
-      </table>
-    </>
   );
 }
 
@@ -375,7 +275,6 @@ export default function StatsView({ items, history }) {
   const weeks = useMemo(() => weeklyProgress(history, items, 12), [history, items]);
   const pace = useMemo(() => weeklyPace(weeks), [weeks]);
   const left = useMemo(() => leftToFinish(items), [items]);
-  const monthly = useMemo(() => completionsByMonth(items, 12), [items]);
   const byStatus = useMemo(() => countBy(items, STATUS_ORDER, 'status'), [items]);
   const byType = useMemo(() => countBy(items, TYPE_ORDER, 'type').filter((r) => r.value > 0), [items]);
   const ratings = useMemo(() => ratingDistribution(items), [items]);
@@ -396,8 +295,6 @@ export default function StatsView({ items, history }) {
     );
   }
 
-  const monthlyTotal = monthly.reduce((a, d) => a + d.value, 0);
-
   return (
     <div className="fade-in content-container stats-view">
       <h2 className="stats-heading page-title">Stats</h2>
@@ -408,53 +305,45 @@ export default function StatsView({ items, history }) {
         <KpiTile area="ep" icon="play" label="Episodes watched" value={NUMBER_FMT.format(summary.episodes)} sub="across anime" />
         <KpiTile area="ch" icon="book" label="Chapters read" value={NUMBER_FMT.format(summary.chapters)} sub="across manga" />
         <KpiTile
-          area="streak"
-          icon="flame"
-          label="Current streak"
-          value={`${streak.count} day${streak.count === 1 ? '' : 's'}`}
-          sub={`Longest ${streak.longest} day${streak.longest === 1 ? '' : 's'}`}
+          area="bk"
+          icon="books"
+          label="Books read"
+          value={NUMBER_FMT.format(summary.booksRead)}
+          sub={summary.pagesRead ? `${NUMBER_FMT.format(summary.pagesRead)} pages` : 'finished'}
         />
         <KpiTile
-          area="avg"
-          icon="star"
-          label="Average rating"
-          value={summary.averageRating ? summary.averageRating.toFixed(1) : '—'}
-          sub={summary.ratedCount ? `${summary.ratedCount} of ${summary.entries} rated` : 'Nothing rated yet'}
+          area="mv"
+          icon="movie"
+          label="Movies watched"
+          value={NUMBER_FMT.format(summary.moviesWatched)}
+          sub={summary.movieMinutes ? `${formatRuntime(summary.movieMinutes)} in all` : 'watched'}
         />
 
-        <Card area="act" title="Activity" note={`Last ${grid.columns.length} weeks · from logged progress`}>
-          <ActivityHeatmap grid={grid} tooltip={tooltip} />
-        </Card>
-
         <Card
-          area="pace"
-          title="Weekly progress"
+          area="act"
+          title="Activity"
           note={
-            pace.episodes || pace.chapters
-              ? `About ${[pace.episodes && `${Math.round(pace.episodes)} ep`, pace.chapters && `${Math.round(pace.chapters)} ch`].filter(Boolean).join(' · ')} a week lately`
-              : 'Last 12 weeks'
+            streak.count
+              ? `${plural(streak.count, 'day')} in a row · longest ${plural(streak.longest, 'day')}`
+              : `Last ${grid.columns.length} weeks${streak.longest ? ` · longest streak ${plural(streak.longest, 'day')}` : ''}`
           }
         >
-          <WeeklyChart weeks={weeks} tooltip={tooltip} />
+          <ActivityHeatmap grid={grid} tooltip={tooltip} />
         </Card>
 
         <Card area="next" title="Left to finish" note="Entries in progress">
           <LeftToFinish left={left} pace={pace} />
         </Card>
 
-        <Card
-          area="month"
-          title="Completed per month"
-          note={monthlyTotal === 0 ? 'Recorded from now on' : `${monthlyTotal} in 12 months`}
-        >
-          <MonthlyChart data={monthly} tooltip={tooltip} />
-        </Card>
-
         <Card area="type" title="By type">
           <BarList rows={byType} total={items.length} tooltip={tooltip} />
         </Card>
 
-        <Card area="rate" title="Ratings" note={summary.ratedCount ? `${summary.ratedCount} rated` : 'No ratings yet'}>
+        <Card
+          area="rate"
+          title="Ratings"
+          note={summary.ratedCount ? `Average ${summary.averageRating.toFixed(1)} · ${summary.ratedCount} rated` : 'No ratings yet'}
+        >
           <BarList rows={ratings} total={items.length} tooltip={tooltip} />
         </Card>
 

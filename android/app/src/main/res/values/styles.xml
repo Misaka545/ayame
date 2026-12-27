@@ -29,54 +29,51 @@
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
 
-    <!-- Home-screen widget (layout/ayame_widget.xml and its preview) -->
+    <!-- Home-screen widget (layout/ayame_widget*.xml and the preview) -->
     <style name="WidgetRoot">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">match_parent</item>
         <item name="android:background">@drawable/widget_background</item>
         <item name="android:orientation">vertical</item>
-        <item name="android:padding">12dp</item>
+        <item name="android:padding">9dp</item>
     </style>
 
-    <style name="WidgetHeader">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:gravity">center_vertical</item>
-        <item name="android:orientation">horizontal</item>
-        <item name="android:paddingStart">4dp</item>
-        <item name="android:paddingBottom">8dp</item>
-    </style>
-
-    <style name="WidgetIcon">
-        <item name="android:layout_width">22dp</item>
-        <item name="android:layout_height">22dp</item>
-        <item name="android:src">@mipmap/ic_launcher_round</item>
-        <item name="android:background">@drawable/widget_icon_ring</item>
-        <item name="android:padding">1dp</item>
-        <item name="android:contentDescription">@null</item>
-    </style>
-
-    <style name="WidgetHeading">
-        <item name="android:layout_width">0dp</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_weight">1</item>
-        <item name="android:layout_marginStart">8dp</item>
-        <item name="android:text">@string/widget_heading</item>
-        <item name="android:textColor">@color/widget_text</item>
-        <item name="android:textSize">14sp</item>
-        <item name="android:textStyle">bold</item>
-    </style>
-
+    <!-- List: one entry per row -->
     <style name="WidgetRow">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">0dp</item>
         <item name="android:layout_weight">1</item>
-        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:layout_marginVertical">2dp</item>
         <item name="android:background">@drawable/widget_item</item>
         <item name="android:gravity">center_vertical</item>
         <item name="android:orientation">horizontal</item>
-        <item name="android:paddingStart">12dp</item>
-        <item name="android:paddingEnd">4dp</item>
+        <item name="android:paddingStart">7dp</item>
+        <item name="android:paddingEnd">7dp</item>
+    </style>
+
+    <style name="WidgetThumbFrame">
+        <item name="android:layout_width">30dp</item>
+        <item name="android:layout_height">42dp</item>
+        <item name="android:layout_marginEnd">10dp</item>
+        <item name="android:background">@drawable/widget_thumb</item>
+        <item name="android:clipToOutline">true</item>
+    </style>
+
+    <style name="WidgetThumb">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:scaleType">centerCrop</item>
+        <item name="android:contentDescription">@null</item>
+    </style>
+
+    <!-- Shown when an entry has no cover (or it isn't here yet) -->
+    <style name="WidgetLetter">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/widget_muted</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
     </style>
 
     <style name="WidgetRowText">
@@ -106,15 +103,15 @@
 
     <style name="WidgetProgress" parent="@android:style/Widget.ProgressBar.Horizontal">
         <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">4dp</item>
+        <item name="android:layout_height">3dp</item>
         <item name="android:layout_marginTop">5dp</item>
         <item name="android:progressDrawable">@drawable/widget_progress</item>
         <item name="android:max">100</item>
     </style>
 
     <style name="WidgetStep">
-        <item name="android:layout_width">56dp</item>
-        <item name="android:layout_height">44dp</item>
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">40dp</item>
         <item name="android:layout_marginStart">8dp</item>
         <item name="android:background">@drawable/widget_step</item>
         <item name="android:contentDescription">@string/widget_step</item>
@@ -123,5 +120,57 @@
         <item name="android:textColor">@color/widget_on_accent</item>
         <item name="android:textSize">14sp</item>
         <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- 2×2: a grid of covers -->
+    <style name="WidgetGridRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:orientation">horizontal</item>
+    </style>
+
+    <style name="WidgetCell">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_margin">3dp</item>
+        <item name="android:background">@drawable/widget_cell</item>
+        <item name="android:clipToOutline">true</item>
+        <item name="android:visibility">gone</item>
+    </style>
+
+    <style name="WidgetCellCover" parent="WidgetThumb" />
+
+    <style name="WidgetCellLetter" parent="WidgetLetter">
+        <item name="android:textSize">26sp</item>
+    </style>
+
+    <!-- Darkens the bottom of a cover so the ring and +1 stand out -->
+    <style name="WidgetCellScrim">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:layout_gravity">bottom</item>
+        <item name="android:src">@drawable/widget_scrim</item>
+        <item name="android:scaleType">fitXY</item>
+        <item name="android:contentDescription">@null</item>
+    </style>
+
+    <style name="WidgetRing" parent="@android:style/Widget.ProgressBar.Horizontal">
+        <item name="android:layout_width">22dp</item>
+        <item name="android:layout_height">22dp</item>
+        <item name="android:layout_gravity">bottom|start</item>
+        <item name="android:layout_margin">6dp</item>
+        <item name="android:progressDrawable">@drawable/widget_ring</item>
+        <item name="android:max">100</item>
+    </style>
+
+    <style name="WidgetCellStep" parent="WidgetStep">
+        <item name="android:layout_width">34dp</item>
+        <item name="android:layout_height">26dp</item>
+        <item name="android:layout_marginStart">0dp</item>
+        <item name="android:layout_margin">5dp</item>
+        <item name="android:layout_gravity">bottom|end</item>
+        <item name="android:textSize">12sp</item>
     </style>
 </resources>
