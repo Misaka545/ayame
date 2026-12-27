@@ -4,29 +4,22 @@ import { BlossomCarousel } from '@blossom-carousel/react';
 import '@blossom-carousel/react/style.css';
 import { Shuffle } from 'lucide-react';
 import { progressInfo } from '../lib/items';
+import { formatRuntime, isMovie, statusLabel, timesWatched, unitsFor } from '../lib/mediaTypes';
 import './MobileDiscover.css';
 import CoverImage from './CoverImage';
 import { hasCover, useCoverSrc } from '../hooks/useCoverSrc';
 
 const AUTOPLAY_MS = 4500;
 const AUTOPLAY_IDLE_MS = 6000;
-const READ_TYPES =['manga', 'magazine', 'book'];
-const UNITS = { anime: 'ep', manga: 'ch', magazine: 'iss', book: 'vol', movie: '' };
-
-function statusWord(item) {
-  const isRead = READ_TYPES.includes(item.type);
-  switch (item.status) {
-    case 'planned': return isRead ? 'Plan to read' : 'Plan to watch';
-    case 'completed': return 'Completed';
-    case 'on-hold': return 'On hold';
-    case 'dropped': return 'Dropped';
-    default: return isRead ? 'Reading' : 'Watching';
-  }
-}
+const statusWord = (item) => statusLabel(item.status, item.type);
 
 function progressText(item) {
+  if (isMovie(item)) {
+    const times = timesWatched(item);
+    return [times > 1 ? `Watched ×${times}` : times ? 'Watched' : 'Not watched yet', formatRuntime(item.runtime)].filter(Boolean).join(' · ');
+  }
   const info = progressInfo(item);
-  const unit = UNITS[item.type] ?? 'ep';
+  const unit = unitsFor(item).short;
   const of = info.denom ? ` / ${info.denom}${info.released ? '+' : ''}` : '';
   return `${item.current || 0}${of}${unit ? ` ${unit}` : ''}`;
 }

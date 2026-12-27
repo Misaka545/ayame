@@ -8,6 +8,8 @@ An offline tracker for anime, manga, movies and books. Your library lives on you
 - Add entries by hand, or search AniList to fill in the title, alias, type, episode/chapter total and cover
 - Progress, status, rating, notes and tags (AniList genres are added for you)
 - Entries complete themselves when progress reaches the total
+- Books count pages, chapters or volumes (your pick, per book), with an optional author and a +10 pages button
+- Movies are simply watched, with a ✓ instead of +1, a rewatch count, the date and the running time
 - Progress history for every entry, plus a daily streak
 - Undo for deletes and progress changes
 - Airing anime added from AniList keep their aired-episode count up to date, with optional Android reminders when a new episode of a show you're watching is out
@@ -15,7 +17,7 @@ An offline tracker for anime, manga, movies and books. Your library lives on you
 **Browsing**
 - Home: a carousel of random picks from your library, with shuffle. On phones it loops endlessly, plays by itself and pauses when you touch it
 - Library: search, combinable filters (status, type, tags) and sorting
-- Stats: totals, an activity heatmap, episodes and chapters per week with your recent pace, what's left of the entries in progress and about how long it'll take, completions per month, and status, type, rating and tag breakdowns
+- Stats: episodes, chapters, books and movies (with hours watched), a 40-week activity heatmap with your streak, what's left of the entries in progress and about how long it'll take, and status, type, rating and tag breakdowns
 - Light theme in soft, warm tones, and a dark theme
 
 **Your data**
@@ -28,8 +30,8 @@ An offline tracker for anime, manga, movies and books. Your library lives on you
 - Windows app (Wails, about 13 MB) with a built-in sync server for the local network
 - Android app (Capacitor) that pairs with the computer by scanning a QR code in the app's own camera view
 - Two-way sync of entries, history and deletions, inside your network only
-- Android home-screen widget with what you're watching and reading, and +1 buttons
-- The Windows and Android apps tell you when a newer version is out (Settings › About), checking GitHub's public release list once a day
+- Android home-screen widget with what you're watching and reading, each with its cover and a +1 button; at 2×2 it's a grid of covers
+- The Windows and Android apps tell you when a newer version is out, checking GitHub's public release list once a day, and install it in one step: the download is checked against the release's SHA-256 first (Windows asks for administrator rights once; Android shows its own install prompt)
 
 ## Your data
 

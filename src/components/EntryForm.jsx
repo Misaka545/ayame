@@ -7,6 +7,8 @@ import { parseLength } from '../lib/items';
 import { ImagePlus } from 'lucide-react';
 import { CloseIcon } from './icons';
 import TotalField from './TotalField';
+import { BookFields, RuntimeField, TypePicker } from './TypeFields';
+import { DEFAULT_BOOK_UNIT, normalizeType, parseRuntime, statusLabel, statusesFor, unitsFor } from '../lib/mediaTypes';
 import { readCoverImage } from '../utils/coverImage';
 import { lockScroll } from '../lib/smoothScroll';
 import './EntryForm.css';
@@ -22,6 +24,9 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
   const [alias, setAlias] = useState('');
   const [anilist, setAnilist] = useState(null); // { id, url } when picked from AniList
   const [tags, setTags] = useState([]);
+  const [bookUnit, setBookUnit] = useState(DEFAULT_BOOK_UNIT);
+  const [author, setAuthor] = useState('');
+  const [runtime, setRuntime] = useState('');
 
   // Reset the form each time the modal opens (adjusting state during render
   // instead of in an effect avoids an extra render pass).
@@ -31,7 +36,7 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
     if (isOpen) {
       setTitle(prefillData?.title || '');
       setCoverUrl(prefillData?.imageSrc || '');
-      setType(prefillData?.meta || 'anime');
+      setType(normalizeType(prefillData?.meta));
       setTotal('');
       setOngoing(false);
       setReleased('');
@@ -39,13 +44,24 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
       setAlias('');
       setAnilist(null);
       setTags([]);
+      setBookUnit(DEFAULT_BOOK_UNIT);
+      setAuthor('');
+      setRuntime('');
     }
   }
+
+  // A movie is planned or watched, never "in progress"
+  const changeType = (next) => {
+    setType(next);
+    if (!statusesFor(next).includes(status)) setStatus('planned');
+  };
 
   const handleAniListSelect = (fields) => {
     setTitle(fields.title);
     setAlias(fields.alias);
-    setType(fields.type);
+    changeType(fields.type);
+    if (fields.bookUnit) setBookUnit(fields.bookUnit);
+    setRuntime(fields.runtime ? String(fields.runtime) : '');
     setTotal(fields.total ? String(fields.total) : '');
     setOngoing(!!fields.ongoing);
     setReleased(fields.released ? String(fields.released) : '');
@@ -105,8 +121,13 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
     e.preventDefault();
     if (!title.trim()) return;
 
-    const length = parseLength({ ongoing, total, released });
+    const movie = type === 'movie';
+    const length = movie ? { total: null, ongoing: false, released: null } : parseLength({ ongoing, total, released });
     const safeTotal = length.total;
+    const typeFields =
+      type === 'book' ? { bookUnit, ...(author.trim() ? { author: author.trim() } : {}) }
+      : movie ? { rewatches: 0, ...(parseRuntime(runtime) ? { runtime: parseRuntime(runtime) } : {}) }
+      : {};
 
     onAdd({
       id: Date.now(),
@@ -116,6 +137,7 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
       // Entries added as already completed start at full progress
       current: status === 'completed' && safeTotal ? safeTotal : 0,
       ...length,
+      ...typeFields,
       status,
       alias: alias.trim(),
       rating: 0,
@@ -129,8 +151,7 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
     closeModal();
   };
 
-  const isRead = ['manga', 'magazine', 'book'].includes(type);
-  const unitLong = { anime: 'episodes', manga: 'chapters', magazine: 'issues', book: 'volumes', movie: 'parts' }[type] || 'episodes';
+  const unitLong = unitsFor({ type, bookUnit }).long;
 
   return (
     <>
@@ -215,34 +236,12 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
                 <button type="button" className="edit-link" onClick={() => setCoverUrl('')}>Remove cover</button>
               )}
 
-              <div className="form-group">
-                <span className="elegant-label">Type</span>
-                <div className="status-pills" role="radiogroup" aria-label="Type">
-                  {['anime', 'manga', 'movie', 'magazine', 'book'].map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      role="radio"
-                      aria-checked={type === t}
-                      className={`status-pill-btn ${type === t ? 'active' : ''}`}
-                      onClick={() => setType(t)}
-                      style={{ textTransform: 'capitalize' }}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <TypePicker type={type} onChange={changeType} />
 
               <div className="form-group">
                 <span className="elegant-label">Status</span>
                 <div className="detail-status" role="radiogroup" aria-label="Status">
-                  {[
-                    { value: 'watching', label: isRead ? 'Reading' : 'Watching' },
-                    { value: 'planned', label: isRead ? 'Plan to read' : 'Plan to watch' },
-                    { value: 'completed', label: 'Completed' },
-                    { value: 'on-hold', label: 'On hold' },
-                  ].map((st) => (
+                  {statusesFor(type).filter((v) => v !== 'dropped').map((value) => ({ value, label: statusLabel(value, type) })).map((st) => (
                     <button
                       key={st.value}
                       type="button"
@@ -258,15 +257,23 @@ export default function EntryForm({ onAdd, prefillData, isOpen, onClose, tagSugg
                 </div>
               </div>
 
-              <TotalField
-                unitLong={unitLong}
-                ongoing={ongoing}
-                onOngoingChange={setOngoing}
-                total={total}
-                onTotalChange={setTotal}
-                released={released}
-                onReleasedChange={setReleased}
-              />
+              {type === 'book' && (
+                <BookFields unit={bookUnit} onUnitChange={setBookUnit} author={author} onAuthorChange={setAuthor} />
+              )}
+
+              {type === 'movie' ? (
+                <RuntimeField value={runtime} onChange={setRuntime} />
+              ) : (
+                <TotalField
+                  unitLong={unitLong}
+                  ongoing={ongoing}
+                  onOngoingChange={setOngoing}
+                  total={total}
+                  onTotalChange={setTotal}
+                  released={released}
+                  onReleasedChange={setReleased}
+                />
+              )}
 
               <div className="form-group">
                 <span className="elegant-label">Tags</span>

@@ -11,7 +11,7 @@
 
 import { version as currentVersion } from '../../package.json';
 import { getMeta, setMeta } from './db';
-import { CapacitorHttp } from '@capacitor/core';
+import { CapacitorHttp, registerPlugin } from '@capacitor/core';
 import { isDesktopApp, isNativeApp } from './platform';
 
 const LATEST_URL = 'https://github.com/Misaka545/ayame/releases/latest';
@@ -107,6 +107,38 @@ async function latestReleaseAddress() {
   if (res.status >= 200 && res.status < 300 && res.url && res.url !== LATEST_URL) return res.url;
   if (res.status === 404) return null;
   throw new Error(`GitHub answered ${res.status}`);
+}
+
+const AppUpdate = registerPlugin('AppUpdate');
+
+/**
+ * Download a release, check it against its published SHA-256, and install
+ * it: on Windows the installer runs silently and Ayame opens again; on
+ * Android, Android's installer opens to confirm. `onProgress(percent)` while
+ * downloading. Rejects with `needsPermission` when Android first has to be
+ * told that Ayame may install apps (its settings page opens).
+ */
+export async function installUpdate(version, onProgress = () => {}) {
+  if (isDesktopApp()) {
+    const off = window.runtime?.EventsOn?.('update:progress', onProgress);
+    try {
+      await window.go.main.App.InstallUpdate(version);
+    } catch (err) {
+      throw new Error(String(err?.message ?? err));
+    } finally {
+      off?.();
+    }
+    return;
+  }
+  const listener = await AppUpdate.addListener('progress', ({ percent }) => onProgress(percent));
+  try {
+    await AppUpdate.install({ version });
+  } catch (err) {
+    if (err?.code === 'needs-permission') err.needsPermission = true;
+    throw err;
+  } finally {
+    listener.remove();
+  }
 }
 
 /** Remember that the user was told about this version, so it's said once. */

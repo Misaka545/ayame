@@ -7,7 +7,7 @@ vi.mock('./db', () => ({
 }));
 vi.mock('./platform', () => ({ isNativeApp: () => true, isDesktopApp: () => false }));
 const request = vi.fn();
-vi.mock('@capacitor/core', () => ({ CapacitorHttp: { request: (...a) => request(...a) } }));
+vi.mock('@capacitor/core', () => ({ CapacitorHttp: { request: (...a) => request(...a) }, registerPlugin: () => ({}) }));
 
 const { checkForUpdate, isNewer, newerRelease, parseVersion, releaseFromAddress, currentVersion } = await import('./updates');
 

@@ -1,18 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  getAllItems, putCovers, putItem, putItemsAndHistory, deleteItem as dbDeleteItem,
+  getAllItems, putCovers, putItem, putItems, putItemsAndHistory, deleteItem as dbDeleteItem,
   getHistoryForItem, putHistory, deleteHistory, subscribe,
 } from '../lib/db';
 import { prepareItemForSave } from '../lib/items';
-import { latestRecord, planProgressRecord } from '../lib/history';
+import { isMovie, migrateLegacyType, timesWatched } from '../lib/mediaTypes';
+import { latestRecord, planProgressRecord, planViewingRecords } from '../lib/history';
 
 const EMPTY = [];
 
 // Write the history record for a progress change (no toast: -/+ is
 // instantly reversible by pressing the other button).
 async function logProgress(prev, next) {
-  const last = latestRecord(await getHistoryForItem(next.id));
-  const plan = planProgressRecord(prev, next, last);
+  const records = await getHistoryForItem(next.id);
+  if (isMovie(next)) {
+    const plan = planViewingRecords(prev, next, records);
+    for (const record of plan.put) await putHistory(record);
+    for (const id of plan.remove) await deleteHistory(id);
+    return;
+  }
+  const plan = planProgressRecord(prev, next, latestRecord(records));
   if (plan?.put) await putHistory(plan.put);
   else if (plan?.remove != null) await deleteHistory(plan.remove);
 }
@@ -38,8 +45,21 @@ export function useItems({ alert, showToast }) {
     // Skip while our own writes are in flight; we reload when the queue drains.
     if (pending.current > 0) return;
     getAllItems().then(
-      (items) => {
+      (stored) => {
         if (pending.current > 0) return;
+        // Entries of a type that no longer exists (Magazine), and movies "in
+        // progress", are shown the new way and saved that way, so other
+        // devices get it too.
+        const migrated = [];
+        const items = stored.map((item) => {
+          const next = migrateLegacyType(item);
+          if (!next) return item;
+          migrated.push(next);
+          return next;
+        });
+        if (migrated.length) {
+          putItems(migrated).catch((err) => console.error('Could not update old entries:', err));
+        }
         itemsRef.current = items;
         setState({ items, loaded: true });
       },
@@ -90,7 +110,9 @@ export function useItems({ alert, showToast }) {
     const prev = itemsRef.current.find((i) => i.id === updated.id) || null;
     const next = prepareItemForSave(updated, prev);
     replaceLocal(next);
-    const progressChanged = prev && (prev.current || 0) !== (next.current || 0);
+    const progressChanged = prev && (isMovie(next)
+      ? timesWatched(prev) !== timesWatched(next)
+      : (prev.current || 0) !== (next.current || 0));
     return enqueue(async () => {
       await putItem(next);
       if (progressChanged) await logProgress(prev, next);

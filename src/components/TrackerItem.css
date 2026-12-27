@@ -372,6 +372,27 @@
   height: 17px;
 }
 
+.stepper button.step-ten {
+  width: auto;
+  padding: 0 0.45rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Movies: one button, filled while the movie isn't watched yet */
+.stepper button.movie-mark {
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+  color: var(--bg-main);
+}
+
+.detail-count-value.static,
+.detail-count-value.static:hover {
+  border-bottom-color: transparent;
+  cursor: default;
+}
+
 /* skeleton while the library loads */
 .lib-card-skeleton {
   cursor: default;

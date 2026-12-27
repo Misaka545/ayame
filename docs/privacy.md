@@ -29,7 +29,8 @@ username, never your library.
 Once a day the Windows and Android apps ask github.com which Ayame release
 is the newest, to tell you when there's a newer version. The request
 carries nothing about you or your library; GitHub sees it like any visit to
-a public page.
+a public page. When you choose to update, the app downloads the new version
+and its checksum from the same release, which is all it sends.
 
 ## Google Drive (optional)
 

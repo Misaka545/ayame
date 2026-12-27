@@ -100,8 +100,10 @@ jobs:
           v="${GITHUB_REF_NAME#v}"
           f="Ayame-$v-windows-setup.exe"
           cp desktop/build/bin/*installer.exe "$f"
+          # The app checks its download against this before installing it
+          sha256sum "$f" > "$f.sha256"
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Ayame $v" --notes "Ayame $v" --draft || true
-          gh release upload "$GITHUB_REF_NAME" "$f" --clobber
+          gh release upload "$GITHUB_REF_NAME" "$f" "$f.sha256" --clobber
     permissions:
       contents: write
 
@@ -165,5 +167,7 @@ jobs:
           apk=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
           case "$apk" in *unsigned*) f="Ayame-$v-android-unsigned.apk" ;; *) f="Ayame-$v-android.apk" ;; esac
           cp "$apk" "$f"
+          # The app checks its download against this before installing it
+          sha256sum "$f" > "$f.sha256"
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Ayame $v" --notes "Ayame $v" --draft || true
-          gh release upload "$GITHUB_REF_NAME" "$f" --clobber
+          gh release upload "$GITHUB_REF_NAME" "$f" "$f.sha256" --clobber

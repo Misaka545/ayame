@@ -75,5 +75,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- In-app QR scanner for pairing with a computer -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Installing updates downloaded from GitHub (AppUpdatePlugin). Google
+         Play doesn't allow this one: remove it for a Play build
+         (docs/google-play.md). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 </manifest>

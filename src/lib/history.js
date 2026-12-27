@@ -1,5 +1,9 @@
 // Progress history: one record per burst of episode/chapter changes.
-// Record shape: { id, itemId, title, type, from, to, at }
+// Record shape: { id, itemId, title, type, from, to, at, unit?, viewing? }
+// - unit: what a book counted at the time (pages, chapters or volumes)
+// - viewing: a movie was watched; from/to are how often it had been, and `at`
+//   is when. One record per viewing, so each keeps its own date.
+import { bookUnitOf, isMovie, timesWatched } from './mediaTypes';
 
 // Changes to the same entry within this window extend the last record
 // instead of creating a new one (e.g. bingeing 3 episodes = one record).
@@ -15,9 +19,11 @@ export function planProgressRecord(prev, next, lastRecord, now = Date.now()) {
   const to = next.current || 0;
   if (from === to) return null;
 
+  const unit = next.type === 'book' ? bookUnitOf(next) : undefined;
   const canMerge =
     lastRecord &&
     lastRecord.to === from &&
+    (!unit || !lastRecord.unit || lastRecord.unit === unit) &&
     now - new Date(lastRecord.at).getTime() < MERGE_WINDOW_MS;
 
   if (canMerge) {
@@ -26,8 +32,29 @@ export function planProgressRecord(prev, next, lastRecord, now = Date.now()) {
   }
 
   return {
-    put: { itemId: next.id, title: next.title, type: next.type, from, to, at: new Date(now).toISOString() },
+    put: { itemId: next.id, title: next.title, type: next.type, from, to, at: new Date(now).toISOString(), ...(unit ? { unit } : {}) },
   };
+}
+
+/**
+ * The same for a movie, which is watched rather than counted: { put: [records],
+ * remove: [ids] }. Watching it (again) adds a viewing; taking one back removes
+ * the latest, however long ago it was. An entry just turned into a movie logs
+ * nothing: when it was watched isn't known.
+ */
+export function planViewingRecords(prev, next, records, now = Date.now()) {
+  const plan = { put: [], remove: [] };
+  if (!isMovie(prev) || !isMovie(next)) return plan;
+  const from = timesWatched(prev);
+  const to = timesWatched(next);
+  if (to > from) {
+    plan.put.push({
+      itemId: next.id, title: next.title, type: 'movie', from, to, at: new Date(now).toISOString(), viewing: true,
+    });
+  } else if (to < from) {
+    plan.remove = records.filter((r) => r.viewing && r.to > to).map((r) => r.id);
+  }
+  return plan;
 }
 
 export function latestRecord(records) {

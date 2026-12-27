@@ -1,5 +1,6 @@
 // Derived statistics for the Stats tab. Pure functions of items + history.
 import { computeStreak, dayKey } from './history';
+import { MEDIA_TYPES, bookUnitOf, timesWatched } from './mediaTypes';
 
 export const STATUS_ORDER = [
   { key: 'watching', label: 'In progress' },
@@ -9,13 +10,7 @@ export const STATUS_ORDER = [
   { key: 'dropped', label: 'Dropped' },
 ];
 
-export const TYPE_ORDER = [
-  { key: 'anime', label: 'Anime' },
-  { key: 'manga', label: 'Manga' },
-  { key: 'movie', label: 'Movie' },
-  { key: 'book', label: 'Book' },
-  { key: 'magazine', label: 'Magazine' },
-];
+export const TYPE_ORDER = MEDIA_TYPES.map(({ value, label }) => ({ key: value, label }));
 
 const sum = (list, fn) => list.reduce((acc, x) => acc + (fn(x) || 0), 0);
 
@@ -27,7 +22,12 @@ export function summarize(items) {
     completed: items.filter((i) => i.status === 'completed').length,
     episodes: sum(byType('anime'), (i) => i.current),
     chapters: sum(byType('manga'), (i) => i.current),
-    moviesWatched: byType('movie').filter((i) => i.status === 'completed' || i.current > 0).length,
+    // Books finished, and pages read in the books that count pages
+    booksRead: byType('book').filter((i) => i.status === 'completed').length,
+    pagesRead: sum(byType('book').filter((i) => bookUnitOf(i) === 'pages'), (i) => i.current),
+    // Movies watched (each once), and the time spent on them, rewatches too
+    moviesWatched: byType('movie').filter((i) => timesWatched(i) > 0).length,
+    movieMinutes: sum(byType('movie'), (i) => (i.runtime > 0 ? i.runtime * timesWatched(i) : 0)),
     averageRating: rated.length ? sum(rated, (i) => i.rating) / rated.length : null,
     ratedCount: rated.length,
   };
@@ -51,39 +51,37 @@ export function ratingDistribution(items) {
   return rows;
 }
 
-const MONTH_FMT = typeof Intl !== 'undefined' ? new Intl.DateTimeFormat('en', { month: 'short' }) : null;
+// How much one step weighs in the heatmap, next to an episode or a chapter
+// (1), so that a page doesn't count as much as an episode.
+const STEP_WEIGHT = { ep: 1, ch: 1, pg: 1 / 20, vol: 8, movie: 4 };
 
-/** Completions per calendar month for the last `months` months (oldest first). */
-export function completionsByMonth(items, months = 12, now = new Date()) {
-  const buckets = [];
-  for (let k = months - 1; k >= 0; k--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - k, 1);
-    buckets.push({
-      key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
-      label: MONTH_FMT ? MONTH_FMT.format(d) : String(d.getMonth() + 1),
-      year: d.getFullYear(),
-      titles: [],
-    });
+const STEP_OF_BOOK = { pages: 'pg', chapters: 'ch', volumes: 'vol' };
+
+// What a history record counted. Older book records don't say; those go by
+// what the book counts now.
+function stepKind(record, item) {
+  if (record.type === 'movie') return 'movie';
+  if (record.type === 'book' || record.type === 'magazine') {
+    return STEP_OF_BOOK[record.unit || (item?.type === 'book' ? bookUnitOf(item) : 'chapters')];
   }
-  const index = new Map(buckets.map((b) => [b.key, b]));
-  for (const item of items) {
-    if (item.status !== 'completed' || !item.completedAt) continue;
-    const d = new Date(item.completedAt);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    index.get(key)?.titles.push(item.title);
-  }
-  return buckets.map((b) => ({ ...b, value: b.titles.length }));
+  return record.type === 'manga' ? 'ch' : 'ep';
 }
 
-/** Forward progress per local day: Map(dayKey -> { units, entries:Set }) */
-export function dailyActivity(history) {
+/**
+ * Forward progress per local day: Map(dayKey -> { units, counts, entries:Set }).
+ * `units` is weighted (STEP_WEIGHT); `counts` is what was logged, by kind.
+ */
+export function dailyActivity(history, items = []) {
+  const byId = new Map(items.map((i) => [String(i.id), i]));
   const days = new Map();
   for (const r of history) {
     const delta = r.to - r.from;
     if (delta <= 0) continue;
     const key = dayKey(r.at);
-    const day = days.get(key) || { units: 0, entries: new Set() };
-    day.units += delta;
+    const day = days.get(key) || { units: 0, counts: {}, entries: new Set() };
+    const kind = stepKind(r, byId.get(String(r.itemId)));
+    day.units += delta * STEP_WEIGHT[kind];
+    day.counts[kind] = (day.counts[kind] || 0) + delta;
     day.entries.add(r.itemId);
     days.set(key, day);
   }
@@ -94,8 +92,8 @@ export function dailyActivity(history) {
  * Calendar grid for the heatmap: `weeks` columns ending with the current week,
  * 7 rows (Mon..Sun). Future days are flagged so they can be left blank.
  */
-export function activityGrid(history, weeks = 26, now = new Date()) {
-  const days = dailyActivity(history);
+export function activityGrid(history, items, weeks = 26, now = new Date()) {
+  const days = dailyActivity(history, items);
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const mondayOffset = (today.getDay() + 6) % 7; // 0 = Monday
   const start = new Date(today);
@@ -112,7 +110,7 @@ export function activityGrid(history, weeks = 26, now = new Date()) {
       const info = days.get(key);
       const units = info?.units || 0;
       max = Math.max(max, units);
-      cells.push({ key, date, units, entries: info?.entries.size || 0, future: date > today });
+      cells.push({ key, date, units, counts: info?.counts || {}, entries: info?.entries.size || 0, future: date > today });
     }
     columns.push(cells);
   }
@@ -147,8 +145,8 @@ export function streakSummary(history) {
 // ---- pace: progress per week, and what's left of the entries in progress ----
 
 // How progress is counted for each type: anime and films in episodes, manga
-// in chapters; books and magazines aren't part of the pace.
-const PACE_KIND = { anime: 'episodes', movie: 'episodes', manga: 'chapters' };
+// in chapters; books and movies aren't part of the pace.
+const PACE_KIND = { anime: 'episodes', manga: 'chapters' };
 const PACE_UNIT = { episodes: 'ep', chapters: 'ch' };
 const WEEK_FMT = typeof Intl !== 'undefined' ? new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }) : null;
 

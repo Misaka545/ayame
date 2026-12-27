@@ -22,6 +22,21 @@ export function useHomeWidget({ items, loading, updateItem }) {
     return () => clearTimeout(timer);
   }, [items, loading]);
 
+  // Covers that couldn't be loaded (offline) are tried again
+  useEffect(() => {
+    if (!isNativeApp() || loading) return;
+    const retry = () => {
+      if (document.visibilityState !== 'visible') return;
+      updateHomeWidget(latest.current.items).catch((err) => console.warn('Widget update failed:', err));
+    };
+    window.addEventListener('online', retry);
+    document.addEventListener('visibilitychange', retry);
+    return () => {
+      window.removeEventListener('online', retry);
+      document.removeEventListener('visibilitychange', retry);
+    };
+  }, [loading]);
+
   useEffect(() => {
     if (!isNativeApp() || loading) return;
     const apply = async () => {
