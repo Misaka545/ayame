@@ -127,9 +127,10 @@ function ProgressTag({ info }) {
 // A page book's count on its card. Tap it to type the page you're on, which
 // beats tapping +1 all evening; other entries open their details from there.
 function PageCount({ current, onSet, children }) {
-  const [mode, setMode] = useState('idle'); // 'idle' | 'editing' | 'done' (by keyboard: focus goes back)
+  const [mode, setMode] = useState('idle'); // 'idle' | 'editing' | 'done' (opened by keyboard: focus goes back)
   const [draft, setDraft] = useState('');
   const closed = useRef(false); // Enter also blurs the field; save only once
+  const byKeyboard = useRef(false);
 
   if (mode !== 'editing') {
     return (
@@ -140,6 +141,7 @@ function PageCount({ current, onSet, children }) {
         onClick={(e) => {
           e.stopPropagation();
           closed.current = false;
+          byKeyboard.current = e.detail === 0; // no mouse or finger behind it
           setDraft(String(current));
           setMode('editing');
         }}
@@ -173,7 +175,7 @@ function PageCount({ current, onSet, children }) {
           if (e.key !== 'Enter' && e.key !== 'Escape') return;
           // Or the same Enter would press the button that takes focus next
           e.preventDefault();
-          close(e.key === 'Enter', 'done');
+          close(e.key === 'Enter', byKeyboard.current ? 'done' : 'idle');
         }}
         aria-label="Page you're on"
       />

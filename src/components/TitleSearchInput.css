@@ -85,16 +85,16 @@
   color: #ef4444;
 }
 
-.anilist-footer {
+.search-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.35rem 0.75rem 0.35rem 0.35rem;
-  border-top: 1px solid var(--border-light);
+  border-bottom: 1px solid var(--border-light);
   color: var(--text-muted);
   font-size: 0.7rem;
-  text-align: right;
+  white-space: nowrap;
 }
 
 .search-sources {
@@ -111,6 +111,7 @@
   color: var(--text-muted);
   font: inherit;
   font-size: 0.75rem;
+  white-space: nowrap;
   cursor: pointer;
 }
 

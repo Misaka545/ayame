@@ -146,6 +146,26 @@ export default function TitleSearchInput({ value, onChange, onSelect, source: so
 
       {showPanel && (
         <div className="anilist-panel" onMouseDown={(e) => e.preventDefault()}>
+          {/* On top, where the phone keyboard never covers it */}
+          <div className="search-bar">
+            <div className="search-sources" role="group" aria-label="Search in">
+              {Object.entries(SOURCES).map(([key, s]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={key === sourceKey ? 'active' : ''}
+                  aria-pressed={key === sourceKey}
+                  onClick={() => {
+                    setHighlight(-1);
+                    onSourceChange(key);
+                  }}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            <span>{isLoading && items.length > 0 ? 'Updating…' : source.name}</span>
+          </div>
           {failure ? (
             <div className="anilist-status anilist-error">{failure}</div>
           ) : items.length > 0 ? (
@@ -181,25 +201,6 @@ export default function TitleSearchInput({ value, onChange, onSelect, source: so
           ) : (
             <div className="anilist-status">No matches on {source.name}. You can still add it manually.</div>
           )}
-          <div className="anilist-footer">
-            <div className="search-sources" role="group" aria-label="Search in">
-              {Object.entries(SOURCES).map(([key, s]) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={key === sourceKey ? 'active' : ''}
-                  aria-pressed={key === sourceKey}
-                  onClick={() => {
-                    setHighlight(-1);
-                    onSourceChange(key);
-                  }}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-            <span>{isLoading && items.length > 0 ? 'Updating…' : `From ${source.name}`}</span>
-          </div>
         </div>
       )}
     </div>
