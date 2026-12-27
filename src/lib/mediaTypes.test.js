@@ -13,6 +13,15 @@ describe('media types', () => {
     expect(normalizeType('nonsense')).toBe('anime');
   });
 
+  it('moves movies out of statuses they no longer have', () => {
+    const m = (o) => migrateLegacyType({ id: 3, type: 'movie', ...o })?.status;
+    expect(m({ status: 'watching', current: 1, total: 1 })).toBe('completed');
+    expect(m({ status: 'watching', current: 1 })).toBe('completed');
+    expect(m({ status: 'on-hold', current: 1, total: 3 })).toBe('planned');
+    expect(m({ status: 'watching', current: 0 })).toBe('planned');
+    expect(m({ status: 'dropped' })).toBeUndefined();
+  });
+
   it('counts books in their own unit; older books count volumes', () => {
     expect(unitsFor({ type: 'book', bookUnit: 'pages' }).short).toBe('pg');
     expect(unitsFor({ type: 'book' }).long).toBe('volumes');

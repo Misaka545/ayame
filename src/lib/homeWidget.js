@@ -41,26 +41,45 @@ export function applyWidgetSteps(item, n) {
 }
 
 let lastSent = '';
+let sending = Promise.resolve();
 const sentCovers = new Map(); // entry id -> cover key the widget has
 
-export async function updateHomeWidget(items) {
-  if (!isNativeApp()) return;
+/**
+ * Give the widget the current list. One at a time, so a slow cover can't put
+ * an older list over a newer one. Safe to call again at any time: nothing is
+ * sent unless something changed or a cover failed to load last time.
+ */
+export function updateHomeWidget(items) {
+  if (!isNativeApp()) return Promise.resolve();
+  const run = sending.then(() => sendToWidget(items));
+  sending = run.catch(() => {});
+  return run;
+}
+
+async function sendToWidget(items) {
   const entries = widgetEntries(items);
   const key = JSON.stringify(entries);
   if (key === lastSent) return;
-  lastSent = key;
   // Only covers the widget doesn't have yet; the rest stay as they are
   const covers = {};
+  const failed = new Set();
   for (const entry of entries) {
     if (sentCovers.get(entry.id) === entry.cover) continue;
     const item = items.find((i) => String(i.id) === entry.id);
-    covers[entry.id] = item ? await widgetCover(item) : '';
+    const cover = item ? await widgetCover(item) : '';
+    if (cover === null) failed.add(entry.id);
+    covers[entry.id] = cover || ''; // a letter for now, not another cover
   }
   await HomeWidget.update({ entries, covers });
+  // A cover that failed is tried again the next time this is called
+  lastSent = failed.size ? '' : key;
   for (const id of sentCovers.keys()) {
     if (!entries.some((e) => e.id === id)) sentCovers.delete(id);
   }
-  for (const entry of entries) sentCovers.set(entry.id, entry.cover);
+  for (const entry of entries) {
+    if (failed.has(entry.id)) sentCovers.delete(entry.id);
+    else sentCovers.set(entry.id, entry.cover);
+  }
 }
 
 /** +1 taps made on the widget since last asked: [[id, n]]. */

@@ -73,12 +73,18 @@ export function statusLabel(status, type) {
 export const normalizeType = (type) => (type === 'magazine' ? 'book' : TYPE_KEYS.includes(type) ? type : 'anime');
 
 /**
- * An entry of a type that no longer exists, as the type that replaces it
- * (Magazine → a book counting chapters); null when nothing needs to change.
+ * An entry saved the old way, brought up to date; null when nothing needs to
+ * change. A Magazine becomes a book counting chapters. A movie "in progress"
+ * or on hold (from before 0.5.0, an older device or an imported list) becomes
+ * watched if all that's known of it was counted, else planned.
  */
 export function migrateLegacyType(item) {
-  if (item?.type !== 'magazine') return null;
-  return { ...item, type: 'book', bookUnit: 'chapters' };
+  if (item?.type === 'magazine') return { ...item, type: 'book', bookUnit: 'chapters' };
+  if (isMovie(item) && (item.status === 'watching' || item.status === 'on-hold')) {
+    const seen = item.current > 0 && !(item.total > item.current);
+    return { ...item, status: seen ? 'completed' : 'planned' };
+  }
+  return null;
 }
 
 /** "2h 4m", "45m"; '' without a running time. */

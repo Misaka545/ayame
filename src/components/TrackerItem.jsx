@@ -349,6 +349,8 @@ function DetailPanel({ item, status, typeLabel, unitLong, progress, info, onUpda
   const [editingCount, setEditingCount] = useState(false);
   const [countDraft, setCountDraft] = useState(String(item.current));
   const activity = useItemHistory(item.id, true);
+  // Newest first; viewings from before they were logged only have completedAt
+  const lastWatched = activity.find((r) => r.viewing)?.at || item.completedAt;
   const coverRgb = useCoverColor(useCoverSrc(item), item.coverRef || item.coverUrl);
 
   useEffect(() => {
@@ -386,7 +388,8 @@ function DetailPanel({ item, status, typeLabel, unitLong, progress, info, onUpda
     [movie ? 'Running time' : 'Length', lengthText],
     ['Added', formatDate(item.createdAt)],
     ['Started', formatDate(item.startedAt)],
-    [movie ? 'Watched' : 'Finished', formatDate(item.completedAt)],
+    [movie ? (times > 1 ? 'First watched' : 'Watched') : 'Finished', formatDate(item.completedAt)],
+    ['Last watched', movie && times > 1 ? formatDate(lastWatched) : null],
     ['Last updated', item.updatedAt ? formatRelativeTime(item.updatedAt) : null],
   ].filter(([, v]) => v);
 
@@ -476,7 +479,7 @@ function DetailPanel({ item, status, typeLabel, unitLong, progress, info, onUpda
               </div>
               <p className="detail-progress-note">
                 {times
-                  ? `Watched ${formatDate(item.completedAt) || ''}${item.runtime ? ` · ${formatRuntime(item.runtime * times)} in all` : ''}`.replace(/ +·/, ' ·')
+                  ? `${times > 1 ? 'Last watched' : 'Watched'} ${formatDate(lastWatched) || ''}${item.runtime ? ` · ${formatRuntime(item.runtime * times)} in all` : ''}`.replace(/ +·/, ' ·')
                   : 'Not watched yet. Tap ✓ once you have.'}
               </p>
             </section>
@@ -621,16 +624,22 @@ function DetailPanel({ item, status, typeLabel, unitLong, progress, info, onUpda
                 <ul className="detail-activity">
                   {activity.slice(0, 6).map((r) => (
                     <li key={r.id}>
-                      <span className="detail-activity-change">
-                        {r.to > r.from ? '+' : '−'}{Math.abs(r.to - r.from)}
-                      </span>
-                      <span className="detail-activity-range">{r.from} → {r.to}</span>
-                      <span className="detail-activity-time">{formatRelativeTime(r.at)}</span>
+                      {r.viewing ? (
+                        <span className="detail-activity-range">{r.from > 0 ? 'Watched again' : 'Watched'}</span>
+                      ) : (
+                        <>
+                          <span className="detail-activity-change">
+                            {r.to > r.from ? '+' : '−'}{Math.abs(r.to - r.from)}
+                          </span>
+                          <span className="detail-activity-range">{r.from} → {r.to}</span>
+                        </>
+                      )}
+                      <span className="detail-activity-time">{r.viewing ? formatDate(r.at) : formatRelativeTime(r.at)}</span>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="media-empty">Progress you log shows up here.</p>
+                <p className="media-empty">{movie ? 'Each time you watch it shows up here.' : 'Progress you log shows up here.'}</p>
               )}
             </section>
           </aside>

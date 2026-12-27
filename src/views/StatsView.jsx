@@ -200,6 +200,13 @@ function LeftToFinish({ left, pace }) {
 
 const HEAT_LEVELS = 4;
 
+// "3 ep · 40 pg · 1 movie"
+const countsText = (counts) =>
+  ['ep', 'ch', 'pg', 'vol', 'movie']
+    .filter((kind) => counts[kind])
+    .map((kind) => (kind === 'movie' ? plural(counts.movie, 'movie') : `${NUMBER_FMT.format(counts[kind])} ${kind}`))
+    .join(' · ');
+
 function ActivityHeatmap({ grid, tooltip }) {
   // On narrow screens the grid scrolls sideways; start at the current week.
   const wrapRef = useRef(null);
@@ -241,7 +248,7 @@ function ActivityHeatmap({ grid, tooltip }) {
                         <strong>{DAY_FMT.format(cell.date)}</strong>
                         <span>
                           {cell.units > 0
-                            ? `+${cell.units} across ${cell.entries} entr${cell.entries === 1 ? 'y' : 'ies'}`
+                            ? `${countsText(cell.counts)} across ${cell.entries} entr${cell.entries === 1 ? 'y' : 'ies'}`
                             : 'No progress'}
                         </span>
                       </>
@@ -271,7 +278,7 @@ export default function StatsView({ items, history }) {
 
   const summary = useMemo(() => summarize(items), [items]);
   const streak = useMemo(() => streakSummary(history), [history]);
-  const grid = useMemo(() => activityGrid(history, 40), [history]);
+  const grid = useMemo(() => activityGrid(history, items, 40), [history, items]);
   const weeks = useMemo(() => weeklyProgress(history, items, 12), [history, items]);
   const pace = useMemo(() => weeklyPace(weeks), [weeks]);
   const left = useMemo(() => leftToFinish(items), [items]);

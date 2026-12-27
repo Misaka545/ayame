@@ -5,6 +5,7 @@
 // v1 (older):   a bare array of entries, with no history. Still accepted.
 // (Early v2 files have no `covers` and keep custom covers inline in coverUrl.)
 import { sanitizeImportedItem } from './items';
+import { BOOK_UNITS } from './mediaTypes';
 
 export const BACKUP_VERSION = 2;
 
@@ -55,6 +56,8 @@ export function sanitizeHistoryRecord(raw) {
     from: count(from),
     to: count(to),
     at,
+    ...(BOOK_UNITS.some((u) => u.value === raw.unit) ? { unit: raw.unit } : {}),
+    ...(raw.viewing === true ? { viewing: true } : {}),
   };
 }
 

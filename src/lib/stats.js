@@ -51,15 +51,37 @@ export function ratingDistribution(items) {
   return rows;
 }
 
-/** Forward progress per local day: Map(dayKey -> { units, entries:Set }) */
-export function dailyActivity(history) {
+// How much one step weighs in the heatmap, next to an episode or a chapter
+// (1), so that a page doesn't count as much as an episode.
+const STEP_WEIGHT = { ep: 1, ch: 1, pg: 1 / 20, vol: 8, movie: 4 };
+
+const STEP_OF_BOOK = { pages: 'pg', chapters: 'ch', volumes: 'vol' };
+
+// What a history record counted. Older book records don't say; those go by
+// what the book counts now.
+function stepKind(record, item) {
+  if (record.type === 'movie') return 'movie';
+  if (record.type === 'book' || record.type === 'magazine') {
+    return STEP_OF_BOOK[record.unit || (item?.type === 'book' ? bookUnitOf(item) : 'chapters')];
+  }
+  return record.type === 'manga' ? 'ch' : 'ep';
+}
+
+/**
+ * Forward progress per local day: Map(dayKey -> { units, counts, entries:Set }).
+ * `units` is weighted (STEP_WEIGHT); `counts` is what was logged, by kind.
+ */
+export function dailyActivity(history, items = []) {
+  const byId = new Map(items.map((i) => [String(i.id), i]));
   const days = new Map();
   for (const r of history) {
     const delta = r.to - r.from;
     if (delta <= 0) continue;
     const key = dayKey(r.at);
-    const day = days.get(key) || { units: 0, entries: new Set() };
-    day.units += delta;
+    const day = days.get(key) || { units: 0, counts: {}, entries: new Set() };
+    const kind = stepKind(r, byId.get(String(r.itemId)));
+    day.units += delta * STEP_WEIGHT[kind];
+    day.counts[kind] = (day.counts[kind] || 0) + delta;
     day.entries.add(r.itemId);
     days.set(key, day);
   }
@@ -70,8 +92,8 @@ export function dailyActivity(history) {
  * Calendar grid for the heatmap: `weeks` columns ending with the current week,
  * 7 rows (Mon..Sun). Future days are flagged so they can be left blank.
  */
-export function activityGrid(history, weeks = 26, now = new Date()) {
-  const days = dailyActivity(history);
+export function activityGrid(history, items, weeks = 26, now = new Date()) {
+  const days = dailyActivity(history, items);
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const mondayOffset = (today.getDay() + 6) % 7; // 0 = Monday
   const start = new Date(today);
@@ -88,7 +110,7 @@ export function activityGrid(history, weeks = 26, now = new Date()) {
       const info = days.get(key);
       const units = info?.units || 0;
       max = Math.max(max, units);
-      cells.push({ key, date, units, entries: info?.entries.size || 0, future: date > today });
+      cells.push({ key, date, units, counts: info?.counts || {}, entries: info?.entries.size || 0, future: date > today });
     }
     columns.push(cells);
   }

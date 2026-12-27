@@ -35,10 +35,14 @@ async function coverImage(item) {
   if (item.coverUrl) return remoteImage(anilistCoverSize(item.coverUrl, 'medium'));
   if (!isCoverHash(item.coverRef)) return null;
   const blob = await getCoverBlob(item.coverRef);
-  return blob ? createImageBitmap(blob) : null;
+  if (!blob) throw new Error('Cover is not on this device yet');
+  return createImageBitmap(blob);
 }
 
-/** The entry's cover as a small base64 JPEG, or '' when there's none to use. */
+/**
+ * The entry's cover as a small base64 JPEG, '' when it has none, or null when
+ * it couldn't be loaded just now (offline, or not synced here yet).
+ */
 export async function widgetCover(item) {
   try {
     const image = await coverImage(item);
@@ -56,7 +60,6 @@ export async function widgetCover(item) {
     image.close?.();
     return canvas.toDataURL('image/jpeg', 0.82).split(',')[1] || '';
   } catch {
-    // A cover from a site that doesn't allow it: the widget shows a letter
-    return '';
+    return null;
   }
 }
